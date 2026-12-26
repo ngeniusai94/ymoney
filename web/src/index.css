@@ -43,19 +43,20 @@ button { font: inherit; }
   position: relative;
   display: flex;
   width: min(100%, 430px);
-  min-height: max(100dvh, 740px);
+  min-height: max(100dvh, 660px);
   margin: 0 auto;
   padding: max(48px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
   flex-direction: column;
   text-align: center;
 }
 
-/* 서비스명은 상단, 달력 로고 중심은 화면 중앙, 로그인 수단은 하단에 배치합니다. */
-.intro-heading { margin-top: 12px; }
+/* 남은 로그인 선택지를 하단에 모으고, 앱 아이콘과 이름은 중앙에 배치합니다. */
+.intro-brand { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 36px 0 56px; }
+.intro-heading { margin-top: 36px; }
 
 .intro-heading h1 {
   margin: 0;
-  color: var(--app-primary);
+  color: var(--app-text);
   line-height: 44px;
   font-size: clamp(30px, 8vw, 36px);
   font-weight: 900;
@@ -71,16 +72,13 @@ button { font: inherit; }
 }
 
 .intro-art {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
   display: block;
-  width: min(82%, 320px);
-  height: auto;
+  width: 156px;
+  height: 156px;
   margin: 0;
   padding: 0;
-  background: transparent;
+  border-radius: 40px;
+  box-shadow: 0 16px 32px rgb(80 58 18 / 14%);
 }
 
 .intro-actions { margin-top: auto; }
@@ -94,7 +92,7 @@ button { font: inherit; }
   margin-top: 10px;
   gap: 11px;
   border: 1px solid var(--app-line);
-  border-radius: 14px;
+  border-radius: 26px;
   background: #ffffff;
   color: #202020;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.04);
@@ -110,12 +108,6 @@ button { font: inherit; }
 .kakao-button:disabled { opacity: .6; cursor: default; }
 .kakao-logo { width: 23px; height: 23px; }
 
-.apple-logo {
-  width: 23px;
-  height: 23px;
-  color: #111111;
-}
-
 .secondary-actions {
   display: flex;
   align-items: center;
@@ -126,15 +118,14 @@ button { font: inherit; }
   font-weight: 700;
 }
 
-.secondary-actions button,
-.policy-actions button {
+.secondary-actions button {
   border: 0;
   background: transparent;
   color: inherit;
   cursor: pointer;
 }
 
-.secondary-actions button { padding: 6px 16px; }
+.secondary-actions button { min-height: 44px; padding: 10px 16px; }
 
 .secondary-divider {
   width: 1px;
@@ -142,20 +133,18 @@ button { font: inherit; }
   background: var(--app-line);
 }
 
-.policy-actions {
-  display: flex;
+.privacy-link {
+  display: inline-flex;
+  min-height: 44px;
+  margin-top: 10px;
+  align-items: center;
   justify-content: center;
-  margin-top: 12px;
-  gap: 12px;
   color: var(--app-muted);
-  font-size: 10px;
-}
-
-.policy-actions button {
-  padding: 2px;
+  font-size: 11px;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.intro-page :is(button, a):focus-visible { outline: 2px solid var(--app-primary); outline-offset: 3px; }
 
 .intro-notice {
   min-height: 18px;
@@ -198,9 +187,9 @@ button { font: inherit; }
 
 @media (max-height: 760px) {
   .intro-content { padding-top: max(28px, env(safe-area-inset-top)); }
-  .intro-art {
-    width: min(72%, 280px);
-  }
+  .intro-brand { padding: 20px 0 28px; }
+  .intro-art { width: 120px; height: 120px; }
+  .intro-heading { margin-top: 24px; }
 }
 
 @media (min-width: 431px) {

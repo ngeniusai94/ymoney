@@ -33,9 +33,7 @@ export function useIntroPage() {
   }
   return { notice, login_error, login_state, login_kakao,
     close_login_error: () => set_login_error(''),
-    show_login_notice: () => set_notice('Apple 로그인은 이후 단계에서 연결합니다.'),
     show_preview_notice: () => navigate('/preview/calendar'),
     move_to_id_login: () => navigate('/auth/id'),
-    show_policy_notice: () => set_notice('약관 문서는 공개 배포 전에 연결합니다.'),
   }
 }

@@ -5,9 +5,23 @@ import { resolve_theme_id, theme_storage_key } from './theme.const'
 import type { ThemeId } from './theme.const'
 import './theme.css'
 
+// 이전 기본 테마(민트)를 버터로 한 번만 옮깁니다. 이후 사용자가 고른 민트는 유지합니다.
+const butter_migration_key = 'household-ledger-toktok-butter-default-migrated'
+
 function read_saved_theme(): ThemeId {
-  try { return resolve_theme_id(localStorage.getItem(theme_storage_key)) }
-  catch { return 'mint' }
+  try {
+    const saved_theme = localStorage.getItem(theme_storage_key)
+    if (localStorage.getItem(butter_migration_key) !== '1') {
+      if (saved_theme === 'mint') {
+        localStorage.setItem(theme_storage_key, 'butter')
+        localStorage.setItem(butter_migration_key, '1')
+        return 'butter'
+      }
+      localStorage.setItem(butter_migration_key, '1')
+    }
+    return resolve_theme_id(saved_theme)
+  }
+  catch { return 'butter' }
 }
 
 /** 개인 기기 설정만 저장하며 Supabase/인증 정보와 결합하지 않습니다. */
