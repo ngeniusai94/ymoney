@@ -17,8 +17,16 @@ export default function CalendarDaily({ page, on_edit }: {
   </div>
   else if (page.data_state === 'no-ledger') daily_content = <p className="calendar-data-state">{no_ledger_message}</p>
   else if (page.data_state === 'empty') daily_content = <p className="calendar-data-state">{empty_message}</p>
-  else daily_content = <ul className="calendar-expense-list">
-    {page.selected_expenses.map((expense) => {
+  else daily_content = (page.daily_ledger_sections?.length ? page.daily_ledger_sections :
+    [{ id: 'all', name: '', expenses: page.selected_expenses }]).map(section => (
+    <section className="calendar-ledger-section" key={section.id}>
+      {section.name && <h3 className="calendar-ledger-heading">
+        <span>{section.name}</span>
+        {/* 현재 날짜·필터에 포함된 이 가계부의 지출만 합산합니다. */}
+        <small>{format_expense_total(section.expenses.reduce((total, expense) => total + expense.amount, 0))}</small>
+      </h3>}
+      <ul className="calendar-expense-list">
+    {section.expenses.map((expense) => {
       let memo_content = null
       if (expense.memo) memo_content = <span className="calendar-expense-memo">{expense.memo}</span>
       let child_content = null
@@ -35,7 +43,9 @@ export default function CalendarDaily({ page, on_edit }: {
         </button>
       </li>
     })}
-  </ul>
+      </ul>
+    </section>
+  ))
   let title = `${page.selected_label} 지출`
   if (page.selected_date_key === get_local_date_key(new Date())) title = '오늘 지출'
   return <section className="calendar-day-list" aria-live="polite">

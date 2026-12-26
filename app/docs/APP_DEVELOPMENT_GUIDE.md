@@ -238,7 +238,75 @@ Apple 심사 지침은 웹사이트 재포장 이상의 사용성(4.2), 개인�
 - 앱 소스가 Git으로 백업되지 않으므로 Xcode 작업 파일과 마지막 정상 빌드 소스는 별도 비공개 백업으로 보관한다.
 - 문서는 `git add docs/`로 추가한다. 제외된 앱 소스를 `git add -f`로 강제 추가하지 않는다.
 
-## 14. 공식 참고 자료
+## 14. 카카오 로그인: 간단한 type 분기
+
+사용자 요청으로 통신을 단순화했다. 5·6절의 핸드셰이크·capabilities·version은 초기 확장 제안이며 현재 구현에는 사용하지 않는다. **현재 앱에 붙일 형식은 이 절을 기준으로 한다.** RN 소스는 맥북에서 직접 작성한다.
+
+### 소스 흐름
+
+웹 로그인 버튼 → auth.api.ts → callApp.loginKakao() → sendMessageToAppAndWaitForResult('KAKAO_LOGIN', data, 120000) → 앱 onMessage의 type 분기 → 카카오 SDK → 웹 receiveFromApp(response) → Supabase 로그인 → 기존 회원 확인·달력 이동.
+
+웹의 bridge.ts는 통신만 담당한다. sendMessageToApp은 전송, receiveMessageFromApp은 수신, startWaitingForAppResult/stopWaitingForAppResult는 대기 시작/정리, sendMessageToAppAndWaitForResult는 전체 호출 순서를 담당한다. Promise 안에서는 성공·실패 전달 함수만 보관하고, return에서는 대기 결과만 반환한다. features.ts는 햅틱·카카오 명령과 카카오 인증값 처리만 담당한다. 앱이 부르는 전역 이름 receiveFromApp과 메시지 형식은 바뀌지 않았다.
+
+- 햅틱: `{ type: 'HAPTIC_TAP' }`만 보내고 결과를 기다리지 않는다.
+- 로그인: `{ type: 'KAKAO_LOGIN', id, data: { nonce } }`를 보낸다.
+- 성공: `{ type: 'KAKAO_LOGIN', id, success: true, data: { idToken, accessToken } }`.
+- 실패: `{ type: 'KAKAO_LOGIN', id, success: false, error: 'CANCELLED' }`. 그 외 실패는 `INTERNAL_ERROR`.
+- id는 앱이 요청의 값을 그대로 돌려준다. 타임아웃 후 예전 결과가 새 요청에 섞이지 않게 하는 값이다.
+- 결과를 기다리는 호출은 한 번에 하나만 실행한다. 카카오 로그인은 120초, 일반 호출 기본값은 15초다. 미지원 앱은 실패 응답하거나 시간이 지나면 웹에 오류가 표시된다. 취소/오류 시 웹 OAuth로 자동 재시도하지 않는다.
+
+### 앱의 분기 예시
+
+아래는 SDK 초기화·요청 검증·동시 실행 방지·신뢰하는 WebView origin 확인을 마친 뒤 기존 onMessage에서 사용하는 분기 예시다. `loginKakao`는 바로 아래 서비스 함수이며 `webViewRef`는 현재 앱의 WebView ref 이름으로 맞춘다.
+
+```ts
+if (message.type === 'KAKAO_LOGIN') {
+  let response;
+  try {
+    const data = await loginKakao(message.data.nonce);
+    response = { type: message.type, id: message.id, success: true, data };
+  } catch {
+    // SDK 오류를 그대로 보내지 않습니다. 취소 판별은 설치한 SDK의 오류 코드에 맞춥니다.
+    response = { type: message.type, id: message.id, success: false, error: 'INTERNAL_ERROR' };
+  }
+  // 결과를 넣기 직전에도 WebView가 허용된 HTTPS origin인지 확인합니다.
+  webViewRef.current?.injectJavaScript(
+    `window.receiveFromApp?.(${JSON.stringify(response)}); true;`,
+  );
+}
+```
+
+### 앱 서비스 함수
+
+nonce 옵션을 지원하는 `@react-native-kakao/user` 기준이다. 이미 다른 카카오 패키지를 설치했다면 중복 설치하지 않고 옵션 지원 여부부터 확인한다.
+
+```ts
+// 맥북 RN 프로젝트: src/native/kakao.ts
+import { login } from '@react-native-kakao/user';
+
+export async function loginKakao(nonce: string) {
+  if (!/^[a-f0-9]{64}$/.test(nonce)) throw new Error('INVALID_PARAMS');
+  // 전달된 nonce를 그대로 사용합니다. 앱에서 재생성하거나 다시 해시하지 않습니다.
+  const token = await login({ nonce });
+  if (!token.idToken) throw new Error('ID_TOKEN_REQUIRED');
+  return { idToken: token.idToken, accessToken: token.accessToken };
+}
+```
+
+원본 nonce는 웹 메모리에 보관하고 SHA-256 값만 SDK로 전달한다. 이 부분은 통신 규약이 아니라 Supabase의 ID 토큰 재사용 방지 검증에 필요하다. 카카오 refreshToken은 웹으로 전달하지 않는다.
+
+### 앱 설정과 검증
+
+- 카카오 콘솔의 기존 웹과 동일한 앱에 iOS Bundle Identifier를 등록하고 OpenID Connect를 켠다. 네이티브 앱 키로 SDK를 초기화한다. 이메일 동의만 사용하며 불필요한 프로필 동의 항목은 콘솔에서 끈다.
+- [공통 패키지](https://rnkakao.mjstudio.net/docs/install-core), [iOS URL Scheme](https://rnkakao.mjstudio.net/docs/install-ios), [앱 복귀 콜백](https://rnkakao.mjstudio.net/docs/user/intro-ios)을 설정한다. 현재 RN 버전·AppDelegate 언어에 맞게 적용한다.
+- Supabase Kakao 공급자가 네이티브 앱 키의 audience를 허용해야 한다. 기존 REST API 키를 지우거나 대체하지 않는다. 공용 yWeather 영향이 있어 원격 설정은 변경하지 않았다.
+- 앱 분기 단순화와 별개로 JSON 입력·origin 검증은 유지한다. 토큰·SDK 원본 응답을 로그에 남기지 않는다. Client Secret·Admin Key·service-role은 웹/RN에 넣지 않는다.
+- 이번 연결은 일반 로그인만 대상이다. 탈퇴 재인증은 기존 OAuth 서버 검증을 유지한다.
+- 웹 코드의 분기와 모의 응답 검증은 RN 실제 실행 검증과 다르다. 맥북 앱 적용 후 카카오톡 전환·취소·동일 회원 재로그인·Supabase audience 설정을 실기기로 확인한다.
+
+근거: [RN 카카오 login의 nonce 옵션](https://rnkakao.mjstudio.net/docs/user/login), [Supabase ID 토큰 로그인](https://supabase.com/docs/reference/javascript/auth-signinwithidtoken), [Supabase audience/nonce 검증](https://github.com/supabase/auth/blob/master/internal/api/token_oidc.go).
+
+## 15. 공식 참고 자료
 
 기술·정책 확인일: 2026-11-15. 라이브러리 문서는 설치된 버전에도 맞는지 확인하고 정책은 출시 시 재확인한다.
 

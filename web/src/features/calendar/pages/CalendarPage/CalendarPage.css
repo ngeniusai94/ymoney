@@ -35,6 +35,14 @@
 .calendar-data-state.is-error { border-color: #e8cece; }
 .calendar-data-state button { margin-top: 8px; border: 0; background: none; color: var(--app-primary); font: inherit; font-weight: 800; }
 .calendar-expense-list { display: grid; margin: 0; padding: 0; list-style: none; }
+/* 카드 외곽으로 가계부를 구분하고, 제목·목록 사이의 여백은 최소화합니다. */
+.calendar-ledger-section { min-width: 0; padding: 7px 10px 0; border-radius: 12px; background: #fff; }
+.calendar-ledger-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 0; color: var(--app-text); font-size: 11px; font-weight: 750; }
+.calendar-ledger-heading span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-ledger-heading small { flex-shrink: 0; color: var(--app-muted); font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.calendar-ledger-section + .calendar-ledger-section { margin-top: 6px; }
+.calendar-ledger-section .calendar-expense-item { padding: 8px 0; }
+.calendar-ledger-section .calendar-expense-list li:last-child { border-bottom: 0; }
 .calendar-expense-list li { min-width: 0; border-bottom: 1px solid var(--app-line); }
 .calendar-expense-item { display: flex; width: 100%; min-width: 0; align-items: center; padding: 10px 2px; gap: 9px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 /* 분류의 실제 글자 폭을 사용해 짧은 분류 뒤에도 메모가 가까이 붙습니다. */

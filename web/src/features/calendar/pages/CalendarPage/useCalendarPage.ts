@@ -2,7 +2,9 @@ import { useCallback, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../auth/AuthProvider'
-import { ensure_personal_ledger } from '../../../ledgers/ledgers.api'
+import { ensure_personal_ledger, list_my_ledgers } from '../../../ledgers/ledgers.api'
+import { loadCurrentProfile } from '../../../auth/auth.api'
+import { get_ledger_display_name } from '../../../ledgers/ledgers.utils'
 import type { LedgerScope } from '../../../ledgers/ledgers.api'
 import { get_monthly_transactions } from '../../../transactions/transactions.api'
 import { get_calendar_start_date, get_local_date_key, get_month_days, move_month, resolve_calendar_data_state } from '../../calendar.utils'
@@ -86,6 +88,25 @@ export function useCalendarPage() {
 
   const month_total = expenses.reduce((total, expense) => total + expense.amount, 0)
   const selected_total = selected_expenses.reduce((total, expense) => total + expense.amount, 0)
+  const ledger_query = useQuery({
+    queryKey: ['category-management', 'ledgers', session?.user.id ?? 'signed-out'],
+    queryFn: async () => {
+      if (!session) throw new Error('로그인이 필요합니다.')
+      const profile = await loadCurrentProfile(session.user.id)
+      if (!profile) throw new Error('회원정보를 확인하지 못했습니다.')
+      return { profile, ledgers: await list_my_ledgers(profile.user_srno) }
+    },
+    enabled: Boolean(session) && personal_ledger_query.isSuccess,
+  })
+  // 기존 필터 결과 안에서만 가계부별로 나눠 월·일 합계와 같은 범위를 유지합니다.
+  const daily_ledger_sections = [...(ledger_query.data?.ledgers ?? [])]
+    .sort((a, b) => Number(a.ledger_type === 'GROUP') - Number(b.ledger_type === 'GROUP'))
+    .map(ledger => ({
+      id: ledger.ledger_id,
+      name: get_ledger_display_name(ledger, ledger_query.data?.profile.nickname ?? null),
+      expenses: selected_expenses.filter(expense => String(expense.ledger_id) === ledger.ledger_id),
+    }))
+    .filter(section => section.expenses.length > 0)
   const daily_totals = new Map<string, number>()
 
   for (const expense of expenses) {
@@ -167,6 +188,7 @@ export function useCalendarPage() {
     change_month,
     choose_date,
     daily_totals,
+    daily_ledger_sections,
     data_state,
     has_ledger,
     month_label,

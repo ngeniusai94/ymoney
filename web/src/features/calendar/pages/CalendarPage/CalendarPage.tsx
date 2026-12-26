@@ -10,7 +10,8 @@ import './CalendarPage.css'
 export type CalendarViewModel = Pick<ReturnType<typeof useCalendarPage>,
   'calendar_days' | 'is_filtered_empty' | 'ledger_scope' | 'change_ledger_scope' | 'change_month' |
   'choose_date' | 'daily_totals' | 'data_state' | 'month_label' | 'month_total' | 'refetch' |
-  'selected_date_key' | 'selected_expenses' | 'selected_label' | 'selected_total' | 'visible_month' | 'open_filter'>
+  'selected_date_key' | 'selected_expenses' | 'selected_label' | 'selected_total' | 'visible_month' | 'open_filter'> &
+  Partial<Pick<ReturnType<typeof useCalendarPage>, 'daily_ledger_sections'>>
 
 /** 상단·달력·일별 목록을 조립합니다. 실제 조회와 둘러보기는 같은 UI를 사용합니다. */
 export function CalendarView({ page, on_add, on_edit, filter_sheet }: {

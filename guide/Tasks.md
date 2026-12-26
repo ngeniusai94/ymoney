@@ -166,6 +166,14 @@
 
 날짜는 한국시간 기준이다. 운영 배포가 확인된 경우 확인 근거를 남긴다. 이전 기록의 날짜는 Git 커밋 기준이다.
 
+### 26.11.15
+
+운영 웹 배포 완료는 사용자 확인.
+
+- 웹 키패드의 햅틱 호출을 `callApp.triggerHaptic()`으로 정리하고, WebView 메시지 전송을 `bridge.ts`로 분리했다.
+- 맥북의 RN 앱에 햅틱 메시지 수신 코드를 연결했다. iPhone 실기기 동작 확인은 남아 있다.
+- 버튼과 달력 날짜 등을 길게 누를 때 iOS 선택·복사 메뉴가 뜨지 않도록 웹 CSS를 적용했다.
+
 ### 26.11.14
 
 운영 배포 완료는 사용자 확인. 아래 변경사항은 `07ccba8`에서 확인했다.
@@ -210,6 +218,14 @@
 - 개인·그룹 가계부의 기본 분류와 현금을 준비하고, 카카오 계정 탈퇴의 본인 확인 흐름을 추가했다. `8474217`
 
 ## 재개 기록
+
+- 2026-11-28 앱 통신 흐름 설명 보완: bridge.ts 메시지 타입을 속성별로 펼치고 웹/앱 방향·요청번호·resolve/reject 주석을 추가했다. 호출 함수에 1~5단계 주석과 resultPromise 이름을 사용한다. features.ts는 카카오 검증값 생성을 createKakaoLoginNonce로 분리하고 요청→응답 확인→반환 순서로 정리, ID 토큰과 액세스 토큰 누락을 구분해 안내한다. `npx.cmd tsc -b --pretty false`, `npx.cmd eslint src/native` 통과. RN 실기기·실제 로그인은 미검증, 원격·배포 변경 없음. 다음은 사용자가 설명 순서대로 소스를 따라가며 맥북의 카카오 SDK 분기를 연결하는 것이다.
+- 2026-11-28 브릿지 메시지 타입 이름을 사용자 요청에 따라 RequestMessage(웹 → 앱 실행 요청), ResultMessage(앱 → 웹 실행 결과)로 변경하고 방향·용도 주석을 추가했다. bridge.ts 타입 참조만 변경, 통신 형식/동작 변경 없음. `npx.cmd tsc -b --pretty false` 통과. 다음은 사용자가 변경된 타입 이름으로 브릿지 흐름을 확인하는 것이다.
+- 2026-11-28 브릿지 가독성 리팩토링: 사용자 요청으로 Promise/return 안에 몰린 전송·수신·취소·타이머 정리를 bridge.ts의 이름 있는 함수로 분리했다. 외부 호출은 sendMessageToApp/sendMessageToAppAndWaitForResult, 수신은 receiveMessageFromApp이며 features.ts의 두 사용처도 변경했다. Promise 본문은 현재 요청과 resolve/reject 보관만, 마지막 return은 결과 반환만 한다. 삼항 연산자 없이 성공·취소·실패를 if와 명시적 return으로 나눴다. RN의 receiveFromApp 이름과 메시지 형식은 그대로다. 앱 가이드 14절 동기화. 임시 Node VM에서 새 함수 미존재 실패 후 햅틱·성공/취소·중복 호출 거부·타임아웃/재시도·이전 응답 무시·pagehide·전송 예외·일반 웹 거부 통과; 임시 파일 삭제. `npx.cmd tsc -b --pretty false`, `npx.cmd eslint src/native`, `git diff --check` 통과. 원격·RN 소스·배포 변경 없음. 다음은 사용자가 bridge.ts의 이름별 호출 순서를 확인하고 맥북 앱의 카카오 분기를 연결하는 것이다.
+- 2026-11-28 사용자 요청으로 앱 브릿지 단순화: bridge.hello/capabilities/version/kind/method/전용 오류 클래스/요청 Map을 제거했다. 웹은 `{ type, id, data }` 전송, RN은 type 분기 후 `window.receiveFromApp({ type, id, success, data })` 호출. 결과 대기는 한 번에 하나만 허용하고 잘못된/이전 ID 무시·취소·타임아웃·문서 이탈 정리는 유지한다. features.ts는 KAKAO_LOGIN을 직접 호출하며 기존 햅틱·Supabase 인증·nonce 해시는 유지한다. bridge.ts/features.ts, Architecture와 앱 가이드 14절 변경. 임시 Node VM 검사에서 구형 메시지의 type 누락 실패를 먼저 확인한 뒤 기본 햅틱·type/data 전송·동시 요청 거부·결과 반환·취소·타임아웃 재시도·이전 응답 무시·일반 브라우저 거부를 확인했다. `npx.cmd tsc -b --pretty false`, `npx.cmd eslint src/native`, `git diff --check` 통과. 임시 파일 제거. RN 소스·원격·배포 변경 없음, 앱 실기기 로그인/키 설정은 여전히 미확인. 다음은 맥북 RN의 기존 onMessage에서 KAKAO_LOGIN 분기를 추가하는 것이다. 아래 같은 날짜의 version=1/hello 기록은 이전 구조이며 이 단순화 기록으로 대체한다.
+- 2026-11-28 카카오 앱 로그인 웹 연결 준비: auth.api.ts의 sign_in_with_kakao가 일반 웹 OAuth와 RN ID 토큰 경로를 분기한다. native/bridge.ts에 version=1 요청/응답·ID별 Promise·고정 수신 함수·타임아웃·문서 이탈 정리, features.ts에 hello capability 확인과 callApp.loginKakao·SHA-256 nonce 검증값 전달을 추가했다. 기존 HAPTIC_TAP은 유지한다. useIntroPage는 연속 클릭을 막고 네이티브 세션 생성 뒤 기존 /auth/callback의 회원 생성·달력 이동을 재사용한다. app/docs/APP_DEVELOPMENT_GUIDE.md 14절에 RN 명령/응답·서비스 예시·OIDC/audience·iOS 설정 확인 순서를 기록하고 PRD/Architecture 갱신. 임시 Node VM 검사에서 미구현 isNativeApp 실패를 먼저 확인 후 브릿지 부재·기존 햅틱·역순 응답 매칭·타임아웃·취소·잘못된 버전·문서 이탈·hello 미지원·ID 토큰 누락·nonce 해시·웹/앱 인증 분기·SDK 오류 마스킹 통과; 임시 파일 제거. `npx.cmd tsc -b --pretty false`, `npx.cmd eslint src/native src/features/auth/auth.api.ts src/features/auth/useIntroPage.ts`, `git diff --check` 통과. 실제 인증/회원·DB 쓰기, RN 소스 변경·빌드, 공급자 원격 설정·배포 없음. 아직 앱 로그인 완료가 아님: 맥북 RN 핸들러·SDK·OIDC와 Supabase의 네이티브 audience 허용 확인 및 실기기 카카오톡 전환/기존 사용자 동일 UUID 재로그인이 남았다. 다음은 사용자의 현재 App.tsx/onMessage 구조에 RN 핸들러를 붙이는 것이다. 알림 기기 연결은 카카오 다음으로 보류한다.
+- 2026-11-21 달력 목록 시안 중 사용자가 선택한 2번 작은 카드를 적용했다. 개인/그룹 카드 간격 6px, 안쪽 위 7px·좌우 10px, 행 위아래 8px로 줄이고 제목 오른쪽에 해당 가계부 소계를 표시한다. CalendarDaily.tsx/CalendarPage.css, Design.md 변경. `npx.cmd tsc -b --pretty false`, `npx.cmd eslint src/features/calendar/pages/CalendarPage/CalendarDaily.tsx`, `git diff --check` 통과. 로컬 브라우저에서 11월 18일 개인/그룹 카드·소계 표시 확인. 원격 DB·배포 변경 없음. 다음은 모바일에서 카드 간격을 사용자 확인하는 것이다.
+- 2026-11-21 달력 일별 지출을 개인 닉네임 우선·그룹 이름별 목록으로 나눴다. 기존 가계부 캐시와 이름 표시 함수를 재사용하고 작은 제목·얇은 구분선을 추가했다. CalendarDaily.tsx, CalendarPage.tsx/CSS, useCalendarPage.ts 변경. TypeScript 및 달력 폴더 ESLint 통과. 브라우저·실기기 미검증. 다음은 같은 날짜에 개인·그룹 지출이 있는 화면을 확인하는 것이다.
 
 - 2026-11-15 키패드 햅틱 호출을 `src/native/features.ts`의 `callApp.triggerHaptic()`으로 옮기고 `src/native/bridge.ts`에 전송을 분리했다. 기존 메시지 형식을 유지한다. TypeScript, 변경 파일 ESLint, Node의 메시지·브릿지 부재·전송 실패 검증을 통과했다. 원격 변경 없음. 다음은 iPhone WebView에서 실제 햅틱을 확인하는 것이다.
 

@@ -2,6 +2,8 @@ import type { AuthError, User } from '@supabase/supabase-js'
 import { get_supabase_client } from '../../lib/supabase'
 import { to_auth_email } from './id-credentials'
 import { clear_withdrawal_intent } from './withdrawal-intent'
+import { isNativeApp } from '../../native/bridge'
+import { callApp } from '../../native/features'
 
 type SignUpInput = {
   user_id: string
@@ -67,8 +69,17 @@ async function ensureCurrentProfile(user: User, nickname: string): Promise<UserP
 }
 
 /** 카카오 OAuth의 비밀 키는 Supabase 대시보드가 보관하며 브라우저에는 넣지 않습니다. */
-export async function sign_in_with_kakao() {
+export async function sign_in_with_kakao(): Promise<'native' | 'redirecting'> {
   clear_withdrawal_intent()
+  if (isNativeApp()) {
+    // WebView에서는 OAuth 페이지로 이동하지 않고 앱의 카카오 SDK를 호출합니다.
+    const result = await callApp.loginKakao()
+    const { error } = await get_supabase_client().auth.signInWithIdToken({
+      provider: 'kakao', token: result.idToken, access_token: result.accessToken, nonce: result.nonce,
+    })
+    if (error) throw new Error('카카오 인증을 확인하지 못했습니다. 앱 키와 로그인 설정을 확인해주세요.')
+    return 'native'
+  }
   const { error } = await get_supabase_client().auth.signInWithOAuth({
     provider: 'kakao',
     options: {
@@ -79,6 +90,7 @@ export async function sign_in_with_kakao() {
     },
   })
   if (error) throw new Error('카카오 로그인을 시작하지 못했습니다. 공급자 설정을 확인해주세요.')
+  return 'redirecting'
 }
 
 /** 복귀 세션을 인증 서버에서 확인하고 기존 가입의 회원정보 생성 로직을 재사용합니다. */
