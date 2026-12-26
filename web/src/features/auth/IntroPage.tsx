@@ -48,6 +48,13 @@ function IntroPage() {
 
         <p className="intro-notice" role="status" aria-live="polite">{page.notice}</p>
       </section>
+      {page.login_error && <div className="intro-login-error-backdrop">
+        <div className="intro-login-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="login-error-title" aria-describedby="login-error-description">
+          <h2 id="login-error-title">카카오 로그인</h2>
+          <p id="login-error-description">{page.login_error}</p>
+          <button type="button" autoFocus onClick={page.close_login_error}>확인</button>
+        </div>
+      </div>}
     </main>
   )
 }

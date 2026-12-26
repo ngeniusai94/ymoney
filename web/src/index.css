@@ -164,6 +164,38 @@ button { font: inherit; }
   font-size: 11px;
 }
 
+.intro-login-error-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.intro-login-error-dialog {
+  width: min(100%, 340px);
+  padding: 24px;
+  border-radius: 18px;
+  background: var(--app-bg);
+  color: var(--app-text);
+  text-align: center;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 16%);
+}
+
+.intro-login-error-dialog h2 { margin: 0 0 12px; font-size: 18px; }
+.intro-login-error-dialog p { margin: 0 0 24px; font-size: 14px; line-height: 1.5; }
+.intro-login-error-dialog button {
+  min-width: 88px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--app-primary);
+  color: #fff;
+  font-weight: 700;
+}
+
 @media (max-height: 760px) {
   .intro-content { padding-top: max(28px, env(safe-area-inset-top)); }
   .intro-art {
