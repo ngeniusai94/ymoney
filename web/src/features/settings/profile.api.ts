@@ -1,4 +1,5 @@
 import { get_supabase_client } from '../../lib/supabase'
+import { unlink_notification_device_before_logout, with_notification_device } from './notification-push'
 import { loadCurrentProfile, type UserProfile } from '../auth/auth.api'
 
 /** 공용 테이블의 기존 본인 정책을 사용하며 닉네임/수정시각만 변경합니다. */
@@ -15,9 +16,12 @@ export async function update_nickname(user_uuid: string, nickname: string): Prom
 }
 
 /** 현재 브라우저 세션만 종료하며 다른 기기/프로젝트의 세션을 일괄 종료하지 않습니다. */
-export async function sign_out_current_device(): Promise<void> {
-  const { error } = await get_supabase_client().auth.signOut({ scope: 'local' })
-  if (error) throw new Error('로그아웃하지 못했습니다. 다시 시도해주세요.')
+export async function sign_out_current_device({ account_withdrawn = false } = {}): Promise<void> {
+  await with_notification_device(async () => {
+    if (!account_withdrawn) await unlink_notification_device_before_logout()
+    const { error } = await get_supabase_client().auth.signOut({ scope: 'local' })
+    if (error) throw new Error('로그아웃하지 못했습니다. 다시 시도해주세요.')
+  })
 }
 
 /** 저장된 입력 이메일 대신 인증 서버의 현재 계정을 사용해 계정 전환을 막습니다. */

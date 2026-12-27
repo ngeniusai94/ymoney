@@ -19,6 +19,7 @@ type NativeWindow = Window & {
   ReactNativeWebView?: { postMessage: (message: string) => void }
   // 우리가 등록하는 앱 → 웹 수신 함수입니다. RN은 이 이름으로 결과를 전달합니다.
   receiveFromApp?: (result: ResultMessage) => void
+  __ymoneyPushV1?: boolean
 }
 type PendingRequest = {
   id: string
@@ -37,6 +38,12 @@ export function isNativeApp(): boolean {
   const native_window = window as NativeWindow
   return typeof native_window.ReactNativeWebView?.postMessage === 'function'
 }
+
+export function supportsNativePush(): boolean {
+  return isNativeApp() && (window as NativeWindow).__ymoneyPushV1 === true
+}
+
+export class PushPermissionDeniedError extends Error {}
 
 /** 웹 → 앱: 메시지를 전송합니다. 햅틱은 이 함수만 사용합니다. */
 export function sendMessageToApp(message: RequestMessage): void {
@@ -86,6 +93,10 @@ function receiveMessageFromApp(result: ResultMessage): void {
     request.reject(new Error('앱 요청이 취소되었습니다.'))
     return
   }
+  if ((request.type === 'PUSH_REGISTER' || request.type === 'PUSH_SYNC_TOKEN') && result.error === 'PERMISSION_DENIED') {
+    request.reject(new PushPermissionDeniedError('iPhone 설정에서 가계부 톡톡의 알림을 허용한 뒤 다시 시도해주세요.'))
+    return
+  }
   request.reject(new Error('앱 요청을 완료하지 못했습니다. 다시 시도해주세요.'))
 }
 
@@ -98,7 +109,7 @@ function startWaitingForAppResult(timeout_ms: number): void {
 }
 
 /** 웹 → 앱 요청 → 앱 결과 반환까지의 순서만 담당합니다. */
-export async function sendMessageToAppAndWaitForResult(type: string, data: Record<string, unknown>, timeout_ms: number): Promise<unknown> {
+export async function sendMessageToAppAndWaitForResult(type: string, data: Record<string, unknown> | undefined, timeout_ms: number): Promise<unknown> {
   // 1. 앱 통신이 가능하고 다른 요청이 대기 중이지 않은지 확인합니다.
   if (!isNativeApp()) throw new Error('앱에서 이용할 수 있는 기능입니다.')
   if (pending_request) throw new Error('진행 중인 앱 요청이 있습니다. 잠시 기다려주세요.')

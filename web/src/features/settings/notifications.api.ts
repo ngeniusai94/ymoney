@@ -72,3 +72,34 @@ export async function save_notification_setting(user_srno: string, kind: Notific
   })
   if (error) throw new Error('알림 설정을 저장하지 못했어요. 다시 시도해주세요.')
 }
+
+/** 기존 계정의 가계부톡톡 기기 행을 갱신하고, 없을 때만 등록합니다. */
+export async function save_notification_device(user_srno: string, token: string): Promise<void> {
+  const supabase = get_supabase_client()
+  const devices = supabase.from('tb_user_device')
+  const { data: existing, error: lookup_error } = await devices.select('device_srno')
+    .eq('user_srno', user_srno).eq('app_cd', 'ymoney').maybeSingle()
+  if (lookup_error) throw new Error('알림 기기 설정을 확인하지 못했어요.')
+
+  const values = { push_token: token, push_cd: 'fcm', platform: 'ios', use_yn: 'Y', updated_at: new Date().toISOString() }
+  if (existing) {
+    const { data, error } = await devices.update(values)
+      .eq('device_srno', existing.device_srno).eq('user_srno', user_srno).eq('app_cd', 'ymoney')
+      .select('device_srno').maybeSingle()
+    if (error || !data) throw new Error('알림 기기 정보를 갱신하지 못했어요.')
+    return
+  }
+  const { data: device_srno, error: number_error } = await supabase.rpc('fn_next_device_srno')
+  if (number_error || typeof device_srno !== 'string') throw new Error('알림 기기 번호를 발급하지 못했어요.')
+  const { error } = await devices.insert({ ...values, device_srno, user_srno, app_cd: 'ymoney' })
+  if (error) throw new Error('알림 기기를 등록하지 못했어요.')
+}
+
+/** 기존 본인 정책과 서비스 범위를 유지하며 이 계정의 수신 기기를 제외합니다. */
+export async function clear_notification_device(user_srno: string, mode: 'disable' | 'unlink'): Promise<void> {
+  const devices = get_supabase_client().from('tb_user_device')
+  const change = mode === 'unlink' ? devices.delete()
+    : devices.update({ use_yn: 'N', updated_at: new Date().toISOString() })
+  const { error } = await change.eq('user_srno', user_srno).eq('app_cd', 'ymoney')
+  if (error) throw new Error('알림 기기 연결을 정리하지 못했어요. 다시 시도해주세요.')
+}

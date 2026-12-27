@@ -1,7 +1,8 @@
-import { createContext, type PropsWithChildren, useContext, useEffect, useState } from 'react'
+import { createContext, type PropsWithChildren, useContext, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { get_supabase_client } from '../../lib/supabase'
 import { query_client } from '../../lib/queryClient'
+import { sendMessageToApp, supportsNativePush } from '../../native/bridge'
 
 type AuthContextValue = {
   session: Session | null
@@ -59,6 +60,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
       listener.subscription.unsubscribe()
     }
   }, [])
+
+  const sent_web_ready = useRef(false)
+  useEffect(() => {
+    if (is_loading || sent_web_ready.current || !supportsNativePush()) return
+    sent_web_ready.current = true
+    sendMessageToApp({ type: 'WEB_READY' })
+  }, [is_loading])
 
   return (
     <AuthContext.Provider value={{ session, is_loading, initialization_error }}>

@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
+import { sync_notification_device } from '../features/settings/notification-push'
+import { supportsNativePush } from '../native/bridge'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { loadCurrentProfile } from '../features/auth/auth.api'
@@ -17,6 +19,17 @@ function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
     },
     enabled: mode === 'live' && Boolean(session),
   })
+
+  const synced_user = useRef<string | null>(null)
+  const user_uuid = session?.user.is_anonymous ? undefined : session?.user.id
+  const user_srno = profile_query.data?.user_srno
+  useEffect(() => {
+    if (mode !== 'live' || is_loading || !user_uuid || !user_srno || !supportsNativePush()
+      || synced_user.current === user_uuid) return
+    synced_user.current = user_uuid
+    // 로그인 콜백 이동이 끝난 뒤 시작해야 앱의 현재 URL 검사와 응답이 일치합니다.
+    void sync_notification_device(user_uuid, user_srno).catch(() => undefined)
+  }, [mode, is_loading, user_uuid, user_srno])
 
   if (mode === 'live' && (is_loading || (session && profile_query.isPending))) {
     return <main className="app-page app-message">로그인 상태를 확인하고 있어요.</main>

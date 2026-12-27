@@ -91,7 +91,7 @@ export function useSettingsAccountDelete() {
 
   async function finish() {
     try {
-      await sign_out_current_device()
+      await sign_out_current_device({ account_withdrawn: true })
       await query_client.cancelQueries()
       query_client.clear()
       window.alert('계정이 삭제되었습니다.')
