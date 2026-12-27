@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { loadCurrentProfile } from '../../../auth/auth.api'
 import { useAuth } from '../../../auth/AuthProvider'
 import { list_my_ledgers } from '../../../ledgers/ledgers.api'
-import { create_category_group, create_child_category, create_parent_category, deactivate_category, deactivate_category_group, get_category_management_data, update_category, update_category_group } from '../../categories.api'
+import { create_category_group, create_child_category, create_parent_category, delete_category, deactivate_category_group, get_category_management_data, update_category, update_category_group } from '../../categories.api'
 import { build_category_sections, get_category_group_error, get_child_category_error, get_parent_category_error } from '../../categories.utils'
 import type { CategoryGroup, ManagedCategory } from '../../categories.utils'
 import { save_category_order } from '../../categories.api'
@@ -159,18 +159,16 @@ export function useCategoriesPage() {
     set_new_group_id((current) => current === group_id ? null : group_id)
   }
 
-  /** 기존 거래를 보존한다는 안내를 확인한 뒤에만 비활성화합니다. */
-  async function disable_category() {
-    if (!ledger_id || !editing_category || sheet_state.endsWith('saving')) return
-    if (editing_category.is_active === false) {
-      await save_category(true)
-      return
-    }
-    let message = `${editing_category.category_name}을(를) 비활성화할까요?\n새 지출 선택에서 제외되며 기존 지출은 유지됩니다.`
+  const is_other_category = editing_category?.parent_category_id === null && editing_category.category_name === '기타'
+
+  /** 원장을 같은 가계부의 기타로 옮긴다는 안내를 확인한 뒤에만 삭제합니다. */
+  async function remove_category() {
+    if (!ledger_id || !editing_category || is_other_category || sheet_state.endsWith('saving')) return
+    let message = `${editing_category.category_name} 카테고리를 삭제할까요?\n연결된 지출 내역은 같은 가계부의 대분류 ‘기타’로 이동합니다.`
     let saving_state: 'category-saving' | 'child-saving' = 'child-saving'
     let editing_state: 'category-editing' | 'child-editing' = 'child-editing'
     if (editing_category.parent_category_id === null) {
-      message += '\n하위 카테고리도 함께 비활성화됩니다.'
+      message += '\n하위 카테고리도 함께 삭제됩니다.'
       saving_state = 'category-saving'
       editing_state = 'category-editing'
     }
@@ -178,20 +176,22 @@ export function useCategoriesPage() {
     set_sheet_state(saving_state)
     set_form_error('')
     try {
-      await deactivate_category(ledger_id, editing_category)
+      await delete_category(ledger_id, editing_category.category_id)
       await Promise.all([
+        query_client.invalidateQueries({ queryKey: ['calendar', 'filter-options', session?.user.id] }),
+        query_client.invalidateQueries({ queryKey: ['expense-entry', 'record', session?.user.id] }),
         query_client.invalidateQueries({ queryKey: ['category-management', 'categories', session?.user.id, ledger_id] }),
         query_client.invalidateQueries({ queryKey: ['expense-entry', 'options', session?.user.id, ledger_id] }),
         query_client.invalidateQueries({ queryKey: ['calendar', 'monthly-expenses', session?.user.id] }),
       ])
       sheet.request_close()
     } catch (error) {
-      set_form_error(error instanceof Error ? error.message : '카테고리를 비활성화하지 못했습니다.')
+      set_form_error(error instanceof Error ? error.message : '카테고리를 삭제하지 못했습니다.')
       set_sheet_state(editing_state)
     }
   }
 
-  async function save_category(activate = false) {
+  async function save_category() {
     if (!ledger_id || (sheet_state !== 'category-editing' && sheet_state !== 'child-editing')) return
     const parent_id = sheet_state === 'child-editing' ? child_parent?.category_id : null
     if (sheet_state === 'child-editing' && !parent_id) return
@@ -214,7 +214,6 @@ export function useCategoriesPage() {
       if (editing_category) {
         // 관리 UI에서 아이콘을 편집하지 않으므로 기존 값을 보존합니다.
         const input: Parameters<typeof update_category>[0] = { ledger_id, category: editing_category, category_name: new_name.trim(), icon_key: editing_category.icon_key, category_group_id: new_group_id }
-        if (activate) input.is_active = true
         await update_category(input)
       } else if (parent_id) {
         await create_child_category({ ledger_id, parent_category_id: parent_id, category_name: new_name.trim(), sort_order: next_order })
@@ -303,7 +302,8 @@ export function useCategoriesPage() {
     child_parent,
     choose_ledger,
     close_add_sheet,
-    disable_category,
+    remove_category,
+    is_other_category,
     disable_group,
     editing_category,
     editing_group,

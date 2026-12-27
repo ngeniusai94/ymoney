@@ -229,7 +229,7 @@ React 화면 → 기능별 TypeScript API → supabase-js → 기존 Supabase Au
 
 ### 카테고리 비활성화 — 2026-10-05 적용
 
-- `disable_category` 확인 후 `deactivate_category`가 is_active=false/updated_at을 갱신한다. 상위는 본인 ID 또는 parent_category_id가 본인 ID인 행을 같은 ledger에서 한 UPDATE로 처리하고, 하위는 본인만 처리한다. 관리/지출 선택/달력 캐시를 갱신한다.
+- 카테고리 삭제는 `category-delete.sql`의 RPC에서 처리한다. 같은 가계부 멤버인지 확인한 뒤 삭제할 분류와 하위 분류를 잠그고, 원장의 분류 ID를 같은 가계부의 대분류 기타로 변경한 다음 카테고리만 DELETE한다. 기타는 없으면 생성하고 앱에서 이름 변경과 삭제를 막는다. 원장의 금액·날짜·삭제 상태는 유지한다. 기존 미사용 항목은 별도 `category-unused-cleanup.sql`로 정리한다.
 - `category_deactivate_access`는 is_active 열 UPDATE만 추가하고 기존 UPDATE 정책 WITH CHECK의 활성 강제 조건을 제거했다. 후속 `managed_item_reactivate_access`로 USING의 활성 조건도 제거해 비활성 행 수정/복구를 지원하며 멤버 조건과 기존 열 권한은 유지한다. 실제 DELETE 권한은 없다. SQL은 `supabase/category-deactivate-access.sql`과 `supabase/managed-item-reactivate-access.sql`이다.
 - 새 지출 옵션은 is_active=true로 조회하고, 월간 지출의 분류 조회에는 활성 조건이 없어 과거 기록의 이름·부모 표시를 유지한다. 상위 비활성화와 동시 하위 추가의 경쟁 조건은 MVP 최종 일관성 점검에서 확인한다.
 
@@ -237,9 +237,8 @@ React 화면 → 기능별 TypeScript API → supabase-js → 기존 Supabase Au
 
 - `/app/settings/payment-methods`를 설정 메뉴에 연결한다. 기존 목업의 카드/현금 고정 영역, 가계부 선택 상자, 독립 +와 입력 시트를 사용한다. 조회는 비활성 항목도 포함한다.
 - `usePaymentMethodsPage`가 사용자/가계부별 Query, 명시적인 data_state/sheet_state, 입력 검사와 저장 이벤트를 담당한다. 같은 가계부/유형의 활성 이름 중복을 검사하고, 자기 항목을 제외한다. 유형 이동은 과거 거래/필터 영향 안내를 확인한 뒤 처리한다.
-- `payment-methods.api.ts`에서 직접 SELECT/INSERT/UPDATE한다. 기존 ID와 ledger를 유지하며 비활성화는 is_active=false로 저장한다. 0건 UPDATE는 성공으로 처리하지 않는다. 관리/지출 선택/월간 캐시를 무효화한다.
+- `payment-methods.api.ts`에서 직접 SELECT/INSERT/UPDATE하고 삭제는 `payment-method-delete.sql`의 RPC로 처리한다. 삭제 대상에 연결된 원장의 결제수단 ID만 같은 가계부의 기타 카드 또는 기타 현금으로 변경한 뒤 결제수단을 DELETE한다. 대상 기본 항목이 필요하면 생성하고, 원장 보존용 기본 항목은 이름·유형 변경과 삭제를 차단한다. 관리·지출 선택·상세·달력 필터와 월간 캐시를 갱신한다.
 - `payment_method_edit_access` migration은 method_name/method_type/is_active/updated_at 네 열과 멤버 범위 UPDATE 정책 하나만 추가한다. 기존 SELECT/INSERT, RLS 및 익명 접근 제한은 유지한다. SQL은 `supabase/payment-method-edit-access.sql`. 후속 `managed_item_reactivate_access`로 USING의 활성 조건만 제거해 비활성 행 수정/복구도 지원한다. 새 객체/공유 프로젝트 변경 없음. 수동 순서 변경은 후속이다.
-- 양쪽 활성화는 현재 폼 표시값과 is_active=true를 한 UPDATE로 저장하며 조회 당시 활성 상태를 WHERE에 넣는다. 카테고리 하위 복구의 활성 부모 검사는 소스의 별도 SELECT로 수행하므로 직접 API 우회/조회-저장 간 경쟁은 MVP 최종 점검 대상이다. 상위 활성화 시 하위를 자동 복구하지 않는다.
 
 ### 지출 수정 최소 접근 — 2026-10-04 적용
 

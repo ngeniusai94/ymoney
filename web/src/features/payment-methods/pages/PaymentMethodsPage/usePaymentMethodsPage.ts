@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../../auth/AuthProvider'
 import { loadCurrentProfile } from '../../../auth/auth.api'
 import { list_my_ledgers } from '../../../ledgers/ledgers.api'
-import { create_payment_method, deactivate_payment_method, get_payment_methods, save_payment_method_order, update_payment_method } from '../../payment-methods.api'
+import { create_payment_method, delete_payment_method, get_fallback_payment_name, get_payment_methods, save_payment_method_order, update_payment_method } from '../../payment-methods.api'
 import type { ManagedPaymentMethod, PaymentMethodType } from '../../payment-methods.api'
 import { get_ordered_card_icons } from '../../payment-method-icons'
 
@@ -104,8 +104,11 @@ export function usePaymentMethodsPage() {
     ])
   }
 
-  async function save_method(activate = false) {
-    if (!ledger_id || (sheet_state !== 'create' && sheet_state !== 'edit')) return
+  const is_fallback_method = editing_method !== null
+    && editing_method.method_name === get_fallback_payment_name(editing_method.method_type)
+
+  async function save_method() {
+    if (!ledger_id || is_fallback_method || (sheet_state !== 'create' && sheet_state !== 'edit')) return
     const name = method_name.trim()
     if (!name || name.length > 30) {
       set_form_error('결제수단 이름을 1~30자로 입력해주세요.')
@@ -113,6 +116,10 @@ export function usePaymentMethodsPage() {
     }
     if (!method_type) {
       set_form_error('카드 또는 현금을 선택해주세요.')
+      return
+    }
+    if (name === get_fallback_payment_name(method_type)) {
+      set_form_error('이 이름은 원장 보존용 기본 결제수단에 사용됩니다.')
       return
     }
     const duplicate = methods.some((method) => method.is_active && method.payment_method_id !== editing_method?.payment_method_id && method.method_type === method_type && method.method_name.trim() === name)
@@ -135,7 +142,6 @@ export function usePaymentMethodsPage() {
         if (next_icon_key !== editing_method.icon_key && (method_type === 'CARD' || editing_method.method_type !== method_type)) {
           input.icon_key = next_icon_key
         }
-        if (activate) input.is_active = true
         await update_payment_method(input)
       } else {
         const sort_order = Math.max(-1, ...methods.filter((method) => method.method_type === method_type).map((method) => method.sort_order)) + 1
@@ -169,21 +175,23 @@ export function usePaymentMethodsPage() {
     }
   }
 
-  async function disable_method() {
-    if (!ledger_id || !editing_method || sheet_state !== 'edit') return
-    if (editing_method.is_active === false) {
-      await save_method(true)
-      return
-    }
-    if (!window.confirm(`${editing_method.method_name}을(를) 비활성화할까요?\n새 지출 선택에서 제외되며 기존 지출은 유지됩니다.`)) return
+  async function remove_method() {
+    if (!ledger_id || !editing_method || is_fallback_method || sheet_state !== 'edit') return
+    const fallback_name = get_fallback_payment_name(editing_method.method_type)
+    const message = `${editing_method.method_name} 결제수단을 삭제할까요?\n연결된 지출 내역은 같은 가계부의 ‘${fallback_name}’으로 이동합니다.`
+    if (!window.confirm(message)) return
     set_sheet_state('saving')
     set_form_error('')
     try {
-      await deactivate_payment_method(ledger_id, editing_method.payment_method_id)
-      await refresh_methods()
+      await delete_payment_method(ledger_id, editing_method.payment_method_id)
+      await Promise.all([
+        refresh_methods(),
+        query_client.invalidateQueries({ queryKey: ['calendar', 'filter-options', session?.user.id] }),
+        query_client.invalidateQueries({ queryKey: ['expense-entry', 'record', session?.user.id] }),
+      ])
       sheet.request_close()
     } catch (error) {
-      set_form_error(error instanceof Error ? error.message : '결제수단을 비활성화하지 못했습니다.')
+      set_form_error(error instanceof Error ? error.message : '결제수단을 삭제하지 못했습니다.')
       set_sheet_state('edit')
     }
   }
@@ -195,5 +203,5 @@ export function usePaymentMethodsPage() {
 
   const ordered_card_icons = get_ordered_card_icons(method_name)
 
-  return { data_state, ledgers, ledger_id, nickname: ledger_query.data?.profile.nickname ?? null, methods, sheet_state, sheet_phase: sheet.phase, sheet_title, save_label, editing_method, method_name, method_type, icon_key, ordered_card_icons, set_icon_key, form_error, set_method_name, choose_method_type, choose_ledger, open_add_sheet, open_edit_sheet, close_sheet, save_method, disable_method, retry, is_reordering, reorder_toast, reorder_methods }
+  return { data_state, ledgers, ledger_id, nickname: ledger_query.data?.profile.nickname ?? null, methods, sheet_state, sheet_phase: sheet.phase, sheet_title, save_label, editing_method, method_name, method_type, icon_key, ordered_card_icons, set_icon_key, form_error, set_method_name, choose_method_type, choose_ledger, open_add_sheet, open_edit_sheet, close_sheet, save_method, remove_method, is_fallback_method, retry, is_reordering, reorder_toast, reorder_methods }
 }

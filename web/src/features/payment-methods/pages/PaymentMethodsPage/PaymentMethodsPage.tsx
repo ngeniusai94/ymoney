@@ -82,11 +82,9 @@ function PaymentMethodsPage() {
   if (page.sheet_state !== 'closed') {
     let error_message: ReactNode = null
     if (page.form_error) error_message = <p className="payments-form-error" role="alert">{page.form_error}</p>
-    let disable_button: ReactNode = null
-    if (page.editing_method) {
-      let action_label = '비활성화'
-      if (page.editing_method.is_active === false) action_label = '활성화'
-      disable_button = <button type="button" className="payments-disable" disabled={page.sheet_state === 'saving'} onClick={() => void page.disable_method()}>{action_label}</button>
+    let delete_button: ReactNode = null
+    if (page.editing_method && !page.is_fallback_method) {
+      delete_button = <button type="button" className="payments-disable" disabled={page.sheet_state === 'saving'} onClick={() => void page.remove_method()}>삭제</button>
     }
     // 배경 자체를 눌렀을 때만 닫습니다. 폼 안의 클릭은 유지하고 저장 중 닫기는 훅에서 막습니다.
     sheet = <div className={`payments-backdrop bottom-sheet-${page.sheet_phase}`} onClick={(event) => {
@@ -94,7 +92,7 @@ function PaymentMethodsPage() {
     }}><form className="payments-sheet" role="dialog" aria-modal="true" aria-labelledby="payments-sheet-title" onSubmit={(event) => { event.preventDefault(); void page.save_method() }}>
       <div className="payments-handle" aria-hidden="true" />
       <header><h2 id="payments-sheet-title">{page.sheet_title}</h2><button type="button" aria-label="닫기" disabled={page.sheet_state === 'saving'} onClick={page.close_sheet}>×</button></header>
-      <fieldset disabled={page.sheet_state === 'saving'}>
+      <fieldset disabled={page.sheet_state === 'saving' || page.is_fallback_method}>
         <label htmlFor="payment-method-name">이름</label>
         <input id="payment-method-name" value={page.method_name} onChange={(event) => page.set_method_name(event.target.value)} maxLength={30} placeholder="새 결제수단" autoFocus />
         <div id="payment-type-label" className="payments-field-label">결제수단 종류 · 필수</div>
@@ -125,8 +123,10 @@ function PaymentMethodsPage() {
         )}
       </fieldset>
       {error_message}
-      <button type="submit" className="payments-save" disabled={page.sheet_state === 'saving'}>{page.save_label}</button>
-      {disable_button}
+      {page.is_fallback_method
+        ? <p className="payments-state">삭제된 결제수단에 연결된 지출을 보관하는 기본 항목입니다.</p>
+        : <button type="submit" className="payments-save" disabled={page.sheet_state === 'saving'}>{page.save_label}</button>}
+      {delete_button}
     </form></div>
   }
 

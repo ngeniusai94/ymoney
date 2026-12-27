@@ -47,10 +47,8 @@ function CategoriesPage() {
   }
   let content: ReactNode
   let disable_action: ReactNode = null
-  if (page.editing_category && page.sheet_state !== 'closed') {
-    let action_label = '비활성화'
-    if (page.editing_category.is_active === false) action_label = '활성화'
-    disable_action = <button type="button" className="categories-sheet-disable" disabled={page.sheet_state.endsWith('saving')} onClick={() => void page.disable_category()}>{action_label}</button>
+  if (page.editing_category && !page.is_other_category && page.sheet_state !== 'closed') {
+    disable_action = <button type="button" className="categories-sheet-disable" disabled={page.sheet_state.endsWith('saving')} onClick={() => void page.remove_category()}>삭제</button>
   }
   if (page.editing_group && page.sheet_state !== 'closed') {
     let action_label = '비활성화'
@@ -159,7 +157,7 @@ function CategoriesPage() {
             ) : (
               <>
                 <label className="categories-sheet-label" htmlFor="new-category-name">이름</label>
-                <input id="new-category-name" className="categories-sheet-input" value={page.new_name} onChange={(event) => page.set_new_name(event.target.value)} maxLength={30} placeholder="새 카테고리" autoFocus />
+                <input id="new-category-name" readOnly={page.is_other_category} className="categories-sheet-input" value={page.new_name} onChange={(event) => page.set_new_name(event.target.value)} maxLength={30} placeholder="새 카테고리" autoFocus />
                 <div className="categories-sheet-label">카테고리 그룹 · 선택사항</div>
                 <div className="categories-sheet-groups" role="group" aria-label="카테고리 그룹 선택">
                   {(page.category_query.data?.groups ?? []).filter((group) => group.is_active).map((group) => (

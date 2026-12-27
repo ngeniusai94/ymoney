@@ -13,25 +13,13 @@ export async function save_category_order(ledger_id: string, siblings: ManagedCa
   if (error) throw new Error('순서를 저장하지 못했습니다. 목록을 확인하고 다시 시도해주세요.')
 }
 
-/** 삭제하지 않고 활성 상태만 변경합니다. 상위와 하위는 한 UPDATE로 함께 처리합니다. */
-export async function deactivate_category(ledger_id: string, category: ManagedCategory): Promise<void> {
-  let request = get_supabase_client().schema('ymoney').from('tb_mon_category')
-    .update({ is_active: false, updated_at: new Date().toISOString() })
-    .eq('ledger_id', ledger_id)
-    .eq('trans_type', 'EXPENSE')
-    .eq('is_active', true)
-  if (category.parent_category_id === null) {
-    // 관리 목록에서 받은 숫자 ID만 필터 문법에 넣습니다.
-    if (!/^\d+$/.test(category.category_id)) throw new Error('카테고리 정보를 확인해주세요.')
-    request = request.or(`category_id.eq.${category.category_id},parent_category_id.eq.${category.category_id}`)
-  } else {
-    request = request.eq('category_id', category.category_id)
-  }
-  const { data, error } = await request.select('category_id')
-  if (error) throw new Error('카테고리를 비활성화하지 못했습니다. 다시 시도해주세요.')
-  if (!data?.some((row) => String(row.category_id) === category.category_id)) {
-    throw new Error('비활성화할 카테고리가 없습니다. 목록을 새로고침해주세요.')
-  }
+/** 원장 재분류와 카테고리 삭제를 한 DB 트랜잭션에서 처리합니다. */
+export async function delete_category(ledger_id: string, category_id: string): Promise<void> {
+  const { error } = await get_supabase_client().schema('ymoney').rpc('fn_mon_delete_expense_category', {
+    p_ledger_id: ledger_id,
+    p_category_id: category_id,
+  })
+  if (error) throw new Error('카테고리를 삭제하지 못했습니다. 목록을 확인하고 다시 시도해주세요.')
 }
 
 /** ID와 부모 관계는 유지하고 사용자가 수정할 수 있는 표시 정보만 갱신합니다. */

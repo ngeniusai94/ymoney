@@ -48,14 +48,12 @@ export async function update_payment_method(input: {
   method_name: string
   icon_key?: string | null
   expected_is_active: boolean
-  is_active?: true
 }): Promise<void> {
   const changes = {
     method_type: input.method_type,
     method_name: input.method_name,
     updated_at: new Date().toISOString(),
     ...(input.icon_key !== undefined && { icon_key: input.icon_key }),
-    ...(input.is_active === true && { is_active: true }),
   }
   const { data, error } = await get_supabase_client().schema('ymoney').from('tb_mon_payment_method')
     .update(changes)
@@ -65,12 +63,15 @@ export async function update_payment_method(input: {
   if (!data) throw new Error('수정할 결제수단이 없습니다. 목록을 새로고침해주세요.')
 }
 
-/** 행 삭제 대신 비활성화하여 과거 거래의 참조를 보존합니다. */
-export async function deactivate_payment_method(ledger_id: string, payment_method_id: string): Promise<void> {
-  const { data, error } = await get_supabase_client().schema('ymoney').from('tb_mon_payment_method')
-    .update({ is_active: false, updated_at: new Date().toISOString() })
-    .eq('ledger_id', ledger_id).eq('payment_method_id', payment_method_id)
-    .eq('is_active', true).select('payment_method_id').maybeSingle()
-  if (error) throw new Error('결제수단을 비활성화하지 못했습니다. 다시 시도해주세요.')
-  if (!data) throw new Error('비활성화할 결제수단이 없습니다. 목록을 새로고침해주세요.')
+export function get_fallback_payment_name(type: PaymentMethodType): string {
+  return type === 'CARD' ? '기타 카드' : '기타 현금'
+}
+
+/** 원장 이동과 결제수단 삭제를 한 DB 트랜잭션에서 처리합니다. */
+export async function delete_payment_method(ledger_id: string, payment_method_id: string): Promise<void> {
+  const { error } = await get_supabase_client().schema('ymoney').rpc('fn_mon_delete_payment_method', {
+    p_ledger_id: ledger_id,
+    p_payment_method_id: payment_method_id,
+  })
+  if (error) throw new Error('결제수단을 삭제하지 못했습니다. 목록을 확인하고 다시 시도해주세요.')
 }
