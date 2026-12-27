@@ -12,10 +12,11 @@
 .payments-type-icon { background: #fff; }
 .payments-card-icon { display: block; width: 24px; height: 15px; }
 .payments-icon-field { margin-top: 14px; }
-.payments-icon-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 6px; }
-.payments-icon-options button { display: grid; place-items: center; min-height: 44px; padding: 4px; border: 1px solid var(--app-line); border-radius: 10px; background: #fff; cursor: pointer; }
+.payments-icon-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; }
+.payments-icon-options button { display: grid; justify-items: center; align-content: start; gap: 4px; min-height: 54px; padding: 6px 3px; border: 1px solid var(--app-line); border-radius: 10px; background: #fff; cursor: pointer; }
 .payments-icon-options button[aria-pressed="true"] { border-color: var(--app-primary); background: var(--app-accent); box-shadow: inset 0 0 0 1px var(--app-primary); }
 .payments-icon-options .payments-card-icon { width: 32px; height: 20px; }
+.payments-icon-caption { min-width: 0; color: var(--app-text); font-size: 10px; line-height: 1.2; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 .payments-screen svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .payments-method { display: grid; min-height: 45px; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; padding-right: 8px; border-top: 1px solid var(--app-line); }
 .payments-method-edit { display: grid; align-items: center; align-self: stretch; grid-template-columns: 29px minmax(0, 1fr) auto; gap: 8px; padding: 0 0 0 11px; border: 0; background: #fff; color: inherit; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
@@ -46,3 +47,10 @@
 .payments-save { width: 100%; height: 45px; margin-top: 18px; border: 0; border-radius: 11px; background: var(--app-primary); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer; }
 .payments-disable { display: block; min-height: 36px; margin: 10px auto 0; padding: 0 12px; border: 0; background: transparent; color: #b85f5f; font-size: 12px; cursor: pointer; }
 .payments-sheet button:disabled { opacity: .6; cursor: default; }
+
+.payments-own-cards { display: grid; gap: 7px; }
+.payments-own-cards button { width: 100%; text-align: left; }
+.payments-own-cards button span { min-width: 0; overflow-wrap: anywhere; }
+.payments-own-cards button small { margin-left: auto; color: var(--app-muted); white-space: nowrap; }
+.payments-card-path-back { border: 0; background: none; color: var(--app-primary); margin-top: 8px; padding: 8px 0; font-size: 12px; cursor: pointer; }
+.payments-private-card-note { margin: 9px 0 0; color: var(--app-muted); font-size: 12px; }

@@ -112,6 +112,7 @@ export async function sendMessageToAppAndWaitForResult(type: string, data: Recor
 
   // 3. 앱이 결과를 보낼 수 있도록 receiveFromApp 수신 함수부터 연결합니다.
   startWaitingForAppResult(timeout_ms)
+  
   // 4. 실제 메시지를 전송합니다. 앱은 type으로 기능을 구분합니다.
   try {
     sendMessageToApp({ type, id, data })

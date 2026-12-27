@@ -6,6 +6,7 @@ import type { ExistingExpense } from '../../transactions.api'
 import { get_ledger_display_name } from '../../../ledgers/ledgers.utils'
 import { useExpensePage, useExpenseRecord } from './useExpensePage'
 import type { ExpenseFormCallbacks } from './useExpensePage'
+import ExpenseCategoryPicker from './ExpenseCategoryPicker'
 import './ExpensePage.css'
 
 /** 신규 입력과 수정을 같은 한 화면 폼으로 렌더링합니다. */
@@ -22,8 +23,9 @@ export function ExpenseForm({ existing_expense, open_keypad_on_mount = false, ..
   let category_content
   let payment_content
 
-  function choose_category(category_id: string) {
+  function choose_category(category_id: string, keep_focus = false) {
     form.set_category_id(category_id)
+    if (keep_focus) return
     const first_payment_method = payment_methods_ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')
     if (first_payment_method) first_payment_method.focus()
     else payment_methods_ref.current?.focus()
@@ -63,23 +65,19 @@ export function ExpenseForm({ existing_expense, open_keypad_on_mount = false, ..
   } else {
     category_content = (
       <>
-        <div className="expense-chip-row" role="group" aria-label="카테고리 선택">
-          {form.parent_categories.map((category) => (
-            <button
-              key={category.category_id}
-              type="button"
-              className={`expense-chip${form.active_parent_id === category.category_id ? ' is-selected' : ''}`}
-              aria-pressed={form.active_parent_id === category.category_id}
-              onClick={() => choose_category(category.category_id)}
-            >
-              {category.category_name}
-            </button>
+        <ExpenseCategoryPicker
+          key={form.ledger_id}
+          categories={form.parent_categories}
+          groups={form.options_query.data?.category_groups ?? []}
+          active_id={form.active_parent_id}
+          on_choose={(id, from_all) => choose_category(id, from_all || Boolean(
+            form.options_query.data?.categories.some(category => category.parent_category_id === id)
           ))}
-        </div>
+        />
         {form.child_categories.length > 0 ? (
           <div className="expense-subcategory">
             <span className="expense-field-label">하위 카테고리 · 선택</span>
-            <div className="expense-chip-row" role="group" aria-label="하위 카테고리 선택">
+            <div className="expense-category-group-chips" role="group" aria-label="하위 카테고리 선택">
               {form.child_categories.map((category) => (
                 <button
                   key={category.category_id}

@@ -7,7 +7,6 @@ import type { ReorderTarget } from '../../../../components/ReorderHandle/Reorder
 import LedgerTabs from '../../../ledgers/components/LedgerTabs'
 import { get_ledger_display_name } from '../../../ledgers/ledgers.utils'
 import PaymentIcon from '../../PaymentIcon'
-import { card_icons } from '../../payment-method-icons'
 import type { PaymentMethodType } from '../../payment-methods.api'
 import { usePaymentMethodsPage } from './usePaymentMethodsPage'
 import './PaymentMethodsPage.css'
@@ -86,6 +85,33 @@ function PaymentMethodsPage() {
     if (page.editing_method && !page.is_fallback_method) {
       delete_button = <button type="button" className="payments-disable" disabled={page.sheet_state === 'saving'} onClick={() => void page.remove_method()}>삭제</button>
     }
+    const choosing_group_path = page.is_group_card_add && page.group_card_mode === 'choice'
+    const choosing_personal_card = page.is_group_card_add && page.group_card_mode === 'personal'
+    let personal_cards: ReactNode = null
+    if (choosing_personal_card) {
+      if (page.own_cards_query.isPending) {
+        personal_cards = <p className="payments-state" role="status">개인 카드를 불러오고 있어요.</p>
+      } else if (page.own_cards_query.isError) {
+        personal_cards = <div className="payments-state is-error" role="alert">
+          {page.own_cards_query.error.message}
+          <button type="button" onClick={() => void page.own_cards_query.refetch()}>다시 시도</button>
+        </div>
+      } else if (page.own_cards_query.data?.length) {
+        personal_cards = <div className="payments-own-cards" role="group" aria-label="내 개인 카드">
+          {page.own_cards_query.data.map(card => <button key={card.payment_method_id} type="button"
+            className={page.selected_personal_card?.payment_method_id === card.payment_method_id
+              ? 'payments-type-option is-selected' : 'payments-type-option'}
+            aria-pressed={page.selected_personal_card?.payment_method_id === card.payment_method_id}
+            disabled={card.already_linked} onClick={() => page.choose_personal_card(card)}>
+            <PaymentIcon type="CARD" icon_key={card.icon_key} />
+            <span>{card.method_name}</span>
+            {card.already_linked && <small>연결됨</small>}
+          </button>)}
+        </div>
+      } else {
+        personal_cards = <p className="payments-state" role="status">등록된 개인 카드가 없습니다.</p>
+      }
+    }
     // 배경 자체를 눌렀을 때만 닫습니다. 폼 안의 클릭은 유지하고 저장 중 닫기는 훅에서 막습니다.
     sheet = <div className={`payments-backdrop bottom-sheet-${page.sheet_phase}`} onClick={(event) => {
       if (event.target === event.currentTarget) page.close_sheet()
@@ -93,8 +119,10 @@ function PaymentMethodsPage() {
       <div className="payments-handle" aria-hidden="true" />
       <header><h2 id="payments-sheet-title">{page.sheet_title}</h2><button type="button" aria-label="닫기" disabled={page.sheet_state === 'saving'} onClick={page.close_sheet}>×</button></header>
       <fieldset disabled={page.sheet_state === 'saving' || page.is_fallback_method}>
-        <label htmlFor="payment-method-name">이름</label>
-        <input id="payment-method-name" value={page.method_name} onChange={(event) => page.set_method_name(event.target.value)} maxLength={30} placeholder="새 결제수단" autoFocus />
+        {!choosing_group_path && !choosing_personal_card && <>
+          <label htmlFor="payment-method-name">이름</label>
+          <input id="payment-method-name" value={page.method_name} onChange={(event) => page.set_method_name(event.target.value)} maxLength={30} placeholder="새 결제수단" autoFocus={!page.is_group_card_add} />
+        </>}
         <div id="payment-type-label" className="payments-field-label">결제수단 종류 · 필수</div>
         <div className="payments-type-options" role="group" aria-labelledby="payment-type-label">
           {method_types.map((type) => {
@@ -103,19 +131,41 @@ function PaymentMethodsPage() {
             return <button key={type.value} type="button" className={class_name} aria-pressed={page.method_type === type.value} onClick={() => page.choose_method_type(type.value)}><PaymentIcon type={type.value} />{type.label}</button>
           })}
         </div>
-        {page.method_type === 'CARD' && (
+        {choosing_group_path && <>
+          <div className="payments-field-label" id="group-card-path-label">카드 등록 방법</div>
+          <div className="payments-own-cards" role="group" aria-labelledby="group-card-path-label">
+            <button type="button" className="payments-type-option" onClick={() => page.change_group_card_mode('personal')}>
+              <span>내 카드에서 선택</span><small aria-hidden="true">›</small>
+            </button>
+            <button type="button" className="payments-type-option" onClick={() => page.change_group_card_mode('separate')}>
+              <span>공유 가계부 전용 카드 추가</span><small aria-hidden="true">›</small>
+            </button>
+          </div>
+        </>}
+        {page.is_group_card_add && !choosing_group_path &&
+          <button type="button" className="payments-card-path-back" onClick={() => page.change_group_card_mode('choice')}>
+            ‹ 카드 등록 방법 다시 선택
+          </button>}
+        {choosing_personal_card && <>
+          <div className="payments-field-label">개인 가계부 카드</div>
+          {personal_cards}
+          <p className="payments-private-card-note">내 카드 목록은 본인에게만 보입니다.</p>
+          {page.selected_personal_card && <>
+            <label htmlFor="group-card-name">공유 가계부에 표시할 이름</label>
+            <input id="group-card-name" value={page.group_card_name}
+              onChange={event => page.set_group_card_name(event.target.value)} maxLength={30} />
+          </>}
+        </>}
+        {page.method_type === 'CARD' && !choosing_group_path && !choosing_personal_card && (
           <div className="payments-icon-field">
-            <div id="payment-icon-label" className="payments-field-label">결제수단 아이콘(선택)</div>
+            <div id="payment-icon-label" className="payments-field-label">결제수단 아이콘 · 필수</div>
             <div className="payments-icon-options" role="group" aria-labelledby="payment-icon-label">
-              <button type="button" aria-label="기본 카드 아이콘" title="기본 카드 아이콘"
-                aria-pressed={!card_icons.some((icon) => icon.key === page.icon_key)}
-                onClick={() => page.set_icon_key(null)}>
-                <PaymentIcon type="CARD" />
-              </button>
               {page.ordered_card_icons.map((icon) => (
-                <button key={icon.key} type="button" aria-label={icon.label} title={icon.label}
-                  aria-pressed={page.icon_key === icon.key} onClick={() => page.set_icon_key(icon.key)}>
-                  <img className="payments-card-icon" src={icon.src} alt="" />
+                <button key={icon.issuer_code} type="button" aria-label={icon.label} title={icon.label}
+                  aria-pressed={page.selected_issuer_code === icon.issuer_code}
+                  onClick={() => page.set_chosen_issuer_code(icon.issuer_code)}>
+                  {icon.src ? <img className="payments-card-icon" src={icon.src} alt="" /> : <PaymentIcon type="CARD" />}
+                  <span className="payments-icon-caption">{icon.label.replace(/ ?(?:뱅크카드|뱅크|카드사|카드)$/, '')}</span>
                 </button>
               ))}
             </div>
@@ -125,7 +175,10 @@ function PaymentMethodsPage() {
       {error_message}
       {page.is_fallback_method
         ? <p className="payments-state">삭제된 결제수단에 연결된 지출을 보관하는 기본 항목입니다.</p>
-        : <button type="submit" className="payments-save" disabled={page.sheet_state === 'saving'}>{page.save_label}</button>}
+        : !choosing_group_path && <button type="submit" className="payments-save"
+            disabled={page.sheet_state === 'saving' || (choosing_personal_card && !page.selected_personal_card)}>
+            {page.save_label}
+          </button>}
       {delete_button}
     </form></div>
   }

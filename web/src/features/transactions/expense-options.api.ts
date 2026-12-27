@@ -1,8 +1,11 @@
 import { get_supabase_client } from '../../lib/supabase'
+import { get_category_management_data } from '../categories/categories.api'
+import type { CategoryGroup } from '../categories/categories.utils'
 
 export type ExpenseCategory = {
   category_id: string
   parent_category_id: string | null
+  category_group_id: string | null
   category_name: string
   icon_key: string | null
   sort_order: number
@@ -16,11 +19,6 @@ export type ExpensePaymentMethod = {
   sort_order: number
 }
 
-type CategoryRow = Omit<ExpenseCategory, 'category_id' | 'parent_category_id'> & {
-  category_id: number | string
-  parent_category_id: number | string | null
-  is_active: boolean
-}
 type PaymentRow = Omit<ExpensePaymentMethod, 'payment_method_id'> & {
   payment_method_id: number | string
   is_active: boolean
@@ -84,32 +82,25 @@ async function prepare_default_expense_options(ledger_id: string) {
 /** 선택 가계부의 활성 카테고리·결제수단을 가져옵니다. */
 export async function get_expense_options(ledger_id: string): Promise<{
   categories: ExpenseCategory[]
+  category_groups: CategoryGroup[]
   payment_methods: ExpensePaymentMethod[]
 }> {
   await ensure_default_expense_options(ledger_id)
   const supabase = get_supabase_client().schema('ymoney')
-  const [category_result, payment_result] = await Promise.all([
-    supabase.from('tb_mon_category')
-      .select('category_id, parent_category_id, category_name, icon_key, sort_order, is_active')
-      .eq('ledger_id', ledger_id).eq('trans_type', 'EXPENSE').eq('is_active', true)
-      .order('sort_order'),
+  const [category_data, payment_result] = await Promise.all([
+    get_category_management_data(ledger_id),
     supabase.from('tb_mon_payment_method')
       .select('payment_method_id, method_type, method_name, icon_key, sort_order, is_active')
       .eq('ledger_id', ledger_id).eq('is_active', true).order('sort_order'),
   ])
 
-  if (category_result.error || payment_result.error) {
-    throw new Error('카테고리 또는 결제수단을 불러오지 못했습니다.')
+  if (payment_result.error) {
+    throw new Error('결제수단을 불러오지 못했습니다.')
   }
 
   return {
-    categories: ((category_result.data ?? []) as CategoryRow[]).map((row) => ({
-      category_id: String(row.category_id),
-      parent_category_id: row.parent_category_id === null ? null : String(row.parent_category_id),
-      category_name: row.category_name,
-      icon_key: row.icon_key,
-      sort_order: row.sort_order,
-    })),
+    categories: category_data.categories.filter(category => category.is_active),
+    category_groups: category_data.groups.filter(group => group.is_active),
     payment_methods: ((payment_result.data ?? []) as PaymentRow[]).map((row) => ({
       payment_method_id: String(row.payment_method_id),
       method_type: row.method_type,
