@@ -53,7 +53,8 @@ export function createBridgeReply(webView: WebView<object> | null, requestUrl: s
 export function handleWebMessage(
     data: string,
     url: string,
-    reply: BridgeReply
+    reply: BridgeReply,
+    onAppReady?: () => void,
 ): void {
 
     try {
@@ -65,6 +66,12 @@ export function handleWebMessage(
 
         // 웹의 postMessage는 문자열을 보내므로 JSON을 객체로 바꾼다.
         const message = JSON.parse(data);
+
+        if (message?.type === 'WEB_READY') {
+            // 웹의 로그인 상태 확인이 끝나면 App.tsx의 스플래시를 숨긴다.
+            onAppReady?.()
+            return
+        }
 
         // 웹의 callApp.triggerHaptic() 호출에 대한 처리
         if (message?.type === 'HAPTIC_TAP') {

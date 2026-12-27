@@ -1,83 +1,77 @@
-//import { Image, StyleSheet, View } from 'react-native'
+import React, { useEffect, useRef, useState } from 'react'
+import { Image, StatusBar, StyleSheet, View } from 'react-native'
 import { WebView } from 'react-native-webview'
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Image, StyleSheet, StatusBar } from 'react-native';
 
 import {
   bridgeInitScript,
   createBridgeReply,
   handleWebMessage,
   WEB_ORIGIN,
-} from './src/bridge/handleWebMessage';
-
-
+} from './src/bridge/handleWebMessage'
 
 export default function App() {
-  const [isLoading, setIsLoading] = useState(true);
-  // React가 표시 중인 WebView를 current에 넣는다. 응답을 보낼 때 사용한다.
-  const webViewRef = useRef<WebView<object>>(null);
+  const [showSplash, setShowSplash] = useState(true)
+  // 같은 WebView에 카카오·푸시 결과를 돌려주기 위한 참조다.
+  const webViewRef = useRef<WebView<object>>(null)
 
   useEffect(() => {
-    // GIF가 충분히 재생될 시간(예: 2.5초) 동안 스플래시 유지
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 1500);
+    // 웹의 WEB_READY 연결 전까지는 1.5초 후 스플래시를 숨기는 임시 동작이다.
+    const timer = setTimeout(() => setShowSplash(false), 1500)
+    return () => clearTimeout(timer)
+  }, [])
 
-    return () => clearTimeout(timer);
-  }, []);
-
-  // 1. 로딩 중일 때 보여줄 GIF 스플래시 화면
-  if (isLoading) {
-    return (
-      <View style={styles.splashContainer}>
-        <StatusBar hidden />
+  // 스플래시는 WebView 위에만 올린다. WebView는 처음부터 계속 실행된다.
+  let splash = null
+  if (showSplash) {
+    splash = (
+      <View style={styles.splash}>
         <Image
-          source={require('./assets/usagi_dance.gif')}
-          style={styles.gif}
+          source={require('./assets/receipt_scan_splash.gif')}
+          style={styles.splashImage}
           resizeMode="contain"
         />
       </View>
-    );
+    )
   }
 
   return (
-    <WebView
-      ref={webViewRef}
-      source={{ uri: `${WEB_ORIGIN}/` }}
-      style={{ flex: 1 }}
-      // 웹이 지원 기능을 확인할 수 있도록 문서가 열릴 때 표시를 남긴다.
-      injectedJavaScriptBeforeContentLoaded={bridgeInitScript}
-      injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+    <View style={styles.container}>
+      <StatusBar hidden={showSplash} />
 
-      onMessage={({ nativeEvent }) => {
-        // 메시지를 받으면 응답 경로를 연결한다. 햅틱은 응답이 필요 없다.
-        const { data, url } = nativeEvent;
-        handleWebMessage(data, url, createBridgeReply(webViewRef.current, url));
-      }}
-      //
-      // startInLoadingState renderLoading={() => (
-      //   <View style={styles.splash}>
-      //     <Image
-      //       source={require('./assets/usagi_dance.gif')}
-      //       style={styles.logo}
-      //       resizeMode="contain"
-      //     />
-      //   </View>
-      // )}
-    />
+      {/* WebView를 처음부터 띄워 GIF가 보이는 동안 웹 로딩도 시작한다. */}
+      <WebView
+        ref={webViewRef}
+        source={{ uri: `${WEB_ORIGIN}/` }}
+        style={styles.webView}
+        injectedJavaScriptBeforeContentLoaded={bridgeInitScript}
+        injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+        onMessage={({ nativeEvent }) => {
+          const { data, url } = nativeEvent
+          // 현재 브릿지 기능을 처리하고, 향후 웹의 WEB_READY가 오면 GIF를 숨긴다.
+          handleWebMessage(
+            data,
+            url,
+            createBridgeReply(webViewRef.current, url),
+            () => setShowSplash(false),
+          )
+        }}
+      />
+
+      {splash}
+    </View>
   )
 }
 
-
 const styles = StyleSheet.create({
-  splashContainer: {
-    flex: 1,
-    backgroundColor: '#000000', // GIF 로딩 전 깜빡임 방지용 배경색
-    justifyContent: 'center',
-    alignItems: 'center',
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  webView: { flex: 1 },
+  splash: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#FFFFFF',
   },
-  gif: {
-    // width: '100%',
-    aspectRatio: 1,
-  },
-});
+  splashImage: { width: '100%', height: '100%' },
+})

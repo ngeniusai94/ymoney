@@ -21,7 +21,7 @@ YMoney는 React 웹을 서비스의 중심으로 유지하면서 React Native �
 
 - 사용자 지정 웹 저장소: https://github.com/ngeniusai94/ymoney
 - 로컬 작업 공간에는 `app/` React Native 프로젝트가 있다. 웹 소스는 이번 로컬 확인 범위에 없으므로 웹의 내부 구조는 확정하지 않는다.
-- `app/App.tsx`는 스플래시 표시 후 `https://ymoney.vercel.app/`을 WebView로 연다.
+- `app/App.tsx`는 `https://ymoney.vercel.app/` WebView를 바로 열고 영수증 스캔 GIF로 가린다. 현재는 1.5초 후 GIF를 숨기며, 향후 웹의 `WEB_READY` 신호로 전환할 수 있다.
 - `app/package.json`에는 React Native와 `react-native-webview`가 선언되어 있다. 버전 선언만으로 설치 상태나 Xcode 빌드 성공을 보장하지 않는다.
 - `App.tsx`의 WebView는 햅틱·카카오 메시지를 받는다. 카카오 로그인 결과는 같은 WebView의 요청 ID를 확인해 웹으로 돌려준다. 사용자가 실기기 로그인 성공을 확인했다.
 - 푸시 `PUSH_REGISTER`·`PUSH_SYNC_TOKEN` 브릿지와 앱 권한·FCM 토큰 함수를 작성했다. Firebase 패키지와 iOS 설정은 로컬에 적용했으며, 웹의 토큰 저장·서버 발송과 실기기 푸시 검증은 아직 진행 전이다.
@@ -218,7 +218,7 @@ async function shareReport(title: string, url: string) {
 | 기능 도입 시 | 푸시·딥링크 | APNs 구성, 토큰 갱신, 로그아웃 시 연결 해제, 링크 검증, 중복 전달 방지 |
 | 운영 전 | 데이터 보호 | 백업·복구, 오류 수집 도구, 고객 문의, 장애 대응 담당과 절차 |
 
-현재 `ios/app/Info.plist`에는 빈 위치 권한 설명 문자열이 있다. 위치 기능이 필요한지 확인하고, 필요하면 실제 목적을 설명하고 불필요하면 권한 설정 제거를 검토한다. 현재 아이콘·스플래시 이미지의 사용 권리도 출시 전에 확인한다.
+현재 앱은 위치 기능을 사용하지 않으므로 `ios/app/Info.plist`에서 위치 권한 설명을 제거했다. 아이콘·스플래시 이미지의 사용 권리는 출시 전에 확인한다.
 
 Apple 심사 지침은 웹사이트 재포장 이상의 사용성(4.2), 개인정보와 권한 안내(5.1.1), 계정 생성 서비스의 앱 내부 계정 삭제(5.1.1(v)) 등을 규정한다. 로그인·결제 같은 조건부 요구사항은 실제 기능과 배포 지역에 맞춰 출시 때 다시 확인한다.
 
