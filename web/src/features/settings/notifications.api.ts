@@ -4,7 +4,7 @@ import { get_supabase_client } from '../../lib/supabase'
 export const notification_reminders = [
   { id: 'daily', title: '매일 기록 알림', period: '매일 22:00', time: '2200', days: '1111111' },
   { id: 'weekly', title: '매주 기록 알림', period: '매주 일요일 22:30', time: '2230', days: '0000001' },
-  { id: 'monthly', title: '매월 기록 알림', period: '매월 마지막 날 23:00', time: '2300', days: null },
+  { id: 'monthly', title: '매월 기록 알림', period: '매월 1일 23:00', time: '2300', days: null },
 ] as const
 export type NotificationKind = typeof notification_reminders[number]['id']
 export type NotificationSettings = Record<NotificationKind, boolean>
@@ -44,7 +44,6 @@ export async function save_notification_setting(user_srno: string, kind: Notific
     .eq('push_payload->>reminder_kind', kind).maybeSingle()
   if (find_error) throw new Error('저장할 알림 설정을 확인하지 못했어요. 다시 시도해주세요.')
 
-  // 월말은 고정 요일로 표현할 수 없어 kind와 month_end로 구분합니다.
   // ymoney의 push_days는 월요일부터 일요일 순서이며 yWeather 데이터는 변경하지 않습니다.
   const values = {
     use_yn: enabled ? 'Y' : 'N',
@@ -52,7 +51,6 @@ export async function save_notification_setting(user_srno: string, kind: Notific
     push_days: reminder.days,
     push_payload: {
       reminder_kind: kind, timezone: 'Asia/Seoul',
-      month_end: kind === 'monthly',
     },
     updated_at: new Date().toISOString(),
   }
