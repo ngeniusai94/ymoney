@@ -13,7 +13,6 @@
 .notifications-reminder:last-child { border-bottom: 0; }
 .notifications-reminder-content { min-width: 0; overflow-wrap: anywhere; }
 .notifications-reminder h3 { margin: 0; color: var(--app-text); font-size: 14px; font-weight: 700; }
-.notifications-message { margin: 8px 0 0; color: var(--app-muted); font-size: 12px; line-height: 1.6; }
 .notifications-period { margin: 10px 0 0; color: var(--app-primary); font-size: 12px; font-weight: 600; line-height: 1.5; }
 /* 계정의 사용 의사만 변경하며 저장 중에는 중복 입력을 막습니다. */
 .notifications-switch { display: grid; width: 48px; min-height: 44px; place-items: center; padding: 0; border: 0; background: transparent; cursor: pointer; }

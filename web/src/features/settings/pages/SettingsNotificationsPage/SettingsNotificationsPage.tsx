@@ -18,11 +18,6 @@ export default function SettingsNotificationsPage() {
       content = (
         <>
           <p className="notifications-notice" id="notifications-connection-notice">{model.message}</p>
-          {model.show_device_registration && <div className="notifications-notice">
-            <button type="button" disabled={model.save_state === 'saving'} onClick={() => void model.register_current_device()}>
-              이 iPhone을 알림 수신 기기로 등록
-            </button>
-          </div>}
           <section className="notifications-reminders" aria-labelledby="notifications-reminders-title">
             <header className="notifications-section-heading">
               <h2 id="notifications-reminders-title">기록 알림</h2>
@@ -33,7 +28,6 @@ export default function SettingsNotificationsPage() {
                 <li className="notifications-reminder" key={reminder.id}>
                   <div className="notifications-reminder-content">
                     <h3>{reminder.title}</h3>
-                    <p className="notifications-message">{reminder.message}</p>
                     <p className="notifications-period">{reminder.period}</p>
                   </div>
                   <button className="notifications-switch" type="button" role="switch" aria-checked={model.settings?.[reminder.id] ?? false} aria-label={reminder.title} aria-describedby="notifications-connection-notice" disabled={model.save_state === 'saving'} onClick={() => void model.toggle(reminder.id)}>

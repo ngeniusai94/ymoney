@@ -2,9 +2,9 @@ import { get_supabase_client } from '../../lib/supabase'
 
 // 표시 내용과 저장할 주기를 같은 곳에서 관리합니다. 시각은 모두 한국시간입니다.
 export const notification_reminders = [
-  { id: 'daily', title: '매일 기록 알림', message: '오늘의 지출내역을 기록하세요', period: '매일 22:00', time: '2200', days: '1111111' },
-  { id: 'weekly', title: '매주 기록 알림', message: '이번주 지출내역을 확인하세요', period: '매주 일요일 22:30', time: '2230', days: '0000001' },
-  { id: 'monthly', title: '매월 기록 알림', message: '이번달 지출내역을 정산하세요', period: '매월 마지막 날 23:00', time: '2300', days: null },
+  { id: 'daily', title: '매일 기록 알림', period: '매일 22:00', time: '2200', days: '1111111' },
+  { id: 'weekly', title: '매주 기록 알림', period: '매주 일요일 22:30', time: '2230', days: '0000001' },
+  { id: 'monthly', title: '매월 기록 알림', period: '매월 마지막 날 23:00', time: '2300', days: null },
 ] as const
 export type NotificationKind = typeof notification_reminders[number]['id']
 export type NotificationSettings = Record<NotificationKind, boolean>
@@ -52,7 +52,7 @@ export async function save_notification_setting(user_srno: string, kind: Notific
     push_days: reminder.days,
     push_payload: {
       reminder_kind: kind, timezone: 'Asia/Seoul',
-      title: reminder.title, body: reminder.message, month_end: kind === 'monthly',
+      month_end: kind === 'monthly',
     },
     updated_at: new Date().toISOString(),
   }

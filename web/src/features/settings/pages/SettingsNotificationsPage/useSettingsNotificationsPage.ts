@@ -82,31 +82,9 @@ export function useSettingsNotificationsPage() {
     }
   }
 
-  // 이미 켜져 있던 알림도 끄지 않고 현재 iPhone을 등록할 수 있습니다.
-  async function register_current_device() {
-    if (!profile || !session || !supportsNativePush() || saving.current) return
-    saving.current = true
-    set_save_state('saving')
-    set_save_message('알림 기기를 등록하고 있어요.')
-    try {
-      await with_notification_device(async () => {
-        await require_notification_session(session.user.id)
-        if (Object.values(await load_notification_settings(profile.user_srno)).some(Boolean)) {
-          await register_notification_device(session.user.id, profile.user_srno)
-        }
-      })
-      set_save_message('이 기기를 알림 수신 기기로 등록했어요.')
-    } catch (error) {
-      set_save_message(error instanceof Error ? error.message : '기기를 등록하지 못했어요.')
-    } finally {
-      saving.current = false
-      set_save_state('idle')
-    }
-  }
-
   function retry() {
     if (profile_query.isError || !profile) void profile_query.refetch()
     else void settings_query.refetch()
   }
-  return { state, message, register_current_device, show_device_registration: supportsNativePush() && Object.values(settings_query.data ?? {}).some(Boolean), settings: settings_query.data, retry, toggle, save_state, save_message }
+  return { state, message, settings: settings_query.data, retry, toggle, save_state, save_message }
 }
