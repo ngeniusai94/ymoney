@@ -2,13 +2,23 @@ import { createClient } from 'npm:@supabase/supabase-js@2.95.3'
 import { importPKCS8, SignJWT } from 'npm:jose@6.1.3'
 import { timingSafeEqual } from 'node:crypto'
 
-type Delivery = {
-  user_srno: string
-  reminder_kind: string
-  local_date: string
-  push_token: string
-  title: string
-  body: string
+type PushMessage = { title: string; body: string }
+type PushRecipient = { user_srno: string; push_token: string }
+
+const batchSize = 10
+
+// 푸시 문구를 변경할 때는 아래 제목과 본문을 수정합니다.
+function getPushMessage(kind: unknown): PushMessage | null {
+  if (kind === 'daily') {
+    return { title: '매일 기록 알림', body: '오늘의 지출내역을 기록하세요🔥' }
+  }
+  if (kind === 'weekly') {
+    return { title: '매주 기록 알림', body: '이번주 지출내역을 확인하세요💵' }
+  }
+  if (kind === 'monthly') {
+    return { title: '매월 기록 알림', body: '이번달 지출내역을 정산하세요🧮' }
+  }
+  return null
 }
 
 function authorized(request: Request, secret: string): boolean {
@@ -18,11 +28,13 @@ function authorized(request: Request, secret: string): boolean {
   return expected.length === supplied.length && timingSafeEqual(expected, supplied)
 }
 
-async function get_fcm_credentials() {
-  const credentials = JSON.parse(Deno.env.get('YMONEY_FIREBASE_SERVICE_ACCOUNT') ?? '{}')
+async function getFcmCredentials() {
+  const credentials = JSON.parse(Deno.env.get('FIREBASE_SERVICE_ACCOUNT_JSON') ?? '{}')
   const { client_email, private_key, project_id } = credentials
   if (typeof client_email !== 'string' || typeof private_key !== 'string'
-    || typeof project_id !== 'string' || !/^[a-z0-9-]+$/.test(project_id)) throw new Error('FCM credentials missing')
+    || typeof project_id !== 'string' || !/^[a-z0-9-]+$/.test(project_id)) {
+    throw new Error('FCM credentials missing')
+  }
 
   const url = 'https://oauth2.googleapis.com/token'
   const key = await importPKCS8(private_key, 'RS256')
@@ -34,60 +46,95 @@ async function get_fcm_credentials() {
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
     signal: AbortSignal.timeout(8000),
   })
-  if (!response.ok) throw new Error('FCM authorization failed')
+  if (!response.ok) {
+    throw new Error('FCM authorization failed')
+  }
   const { access_token } = await response.json()
-  if (typeof access_token !== 'string' || !access_token) throw new Error('FCM access token missing')
+  if (typeof access_token !== 'string' || !access_token) {
+    throw new Error('FCM access token missing')
+  }
   return { access_token, project_id }
 }
 
+async function sendPush(
+  credentials: Awaited<ReturnType<typeof getFcmCredentials>>,
+  token: string,
+  message: PushMessage,
+): Promise<boolean> {
+  const { access_token, project_id } = credentials
+  try {
+    const response = await fetch(`https://fcm.googleapis.com/v1/projects/${project_id}/messages:send`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: {
+          token,
+          notification: message,
+          apns: { payload: { aps: { sound: 'default' } } },
+        },
+      }),
+      signal: AbortSignal.timeout(8000),
+    })
+    const accepted = response.ok
+    await response.body?.cancel()
+    return accepted
+  } catch {
+    // FCM 토큰이나 응답 본문을 로그에 남기지 않습니다.
+    return false
+  }
+}
+
 Deno.serve(async request => {
-  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } })
+  if (request.method !== 'POST') {
+    return new Response(null, { status: 405, headers: { Allow: 'POST' } })
+  }
   const secret = Deno.env.get('YMONEY_NOTIFICATION_DISPATCH_SECRET')
-  if (!secret || !authorized(request, secret)) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!secret || !authorized(request, secret)) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const payload = await request.json().catch(() => null)
+  const kind = payload?.kind
+  const message = getPushMessage(kind)
+  if (!message) {
+    return Response.json({ error: 'kind must be daily, weekly, or monthly' }, { status: 400 })
+  }
+
+  let recipients = 0
+  let sent = 0
+  let failed = 0
 
   try {
-    // 먼저 인증을 끝내야 인증 실패가 해당 시각의 예약을 소비하지 않습니다.
-    const { access_token, project_id } = await get_fcm_credentials()
     const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
       auth: { persistSession: false, autoRefreshToken: false },
     })
-    const { data, error } = await supabase.rpc('fn_ymoney_claim_due_notifications')
-    if (error) throw new Error('Notification claims unavailable')
-    const deliveries: Delivery[] = data ?? []
-    let sent = 0
-    let failed = 0
-    let status_write_failures = 0
-    // FCM 응답이 불명확해도 같은 날 같은 알림을 자동 재전송하지 않습니다.
-    for (let i = 0; i < deliveries.length; i += 10) {
-      await Promise.all(deliveries.slice(i, i + 10).map(async delivery => {
-        let delivered = false
-        try {
-          const response = await fetch(`https://fcm.googleapis.com/v1/projects/${project_id}/messages:send`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(8000),
-            body: JSON.stringify({ message: {
-              token: delivery.push_token,
-              notification: { title: delivery.title, body: delivery.body },
-              apns: { payload: { aps: { sound: 'default' } } },
-            } }),
-          })
-          delivered = response.ok
-          await response.body?.cancel()
-        } catch {
-          // FCM 응답이나 기기 토큰을 로그에 출력하지 않습니다.
-        }
-        if (delivered) sent++
-        else failed++
-        const { error: status_error } = await supabase.from('ymoney_notification_deliveries')
-          .update({ status: delivered ? 'sent' : 'failed' })
-          .eq('user_srno', delivery.user_srno).eq('reminder_kind', delivery.reminder_kind)
-          .eq('local_date', delivery.local_date)
-        if (status_error) status_write_failures++
-      }))
+    let credentials: Awaited<ReturnType<typeof getFcmCredentials>> | undefined
+
+    // 사용자 번호로 정렬해 조회 한도를 넘는 대상도 이어서 처리합니다.
+    for (let offset = 0; ; offset += batchSize) {
+      const { data, error } = await supabase.rpc('fn_ymoney_list_push_recipients', { p_kind: kind })
+        .order('user_srno')
+        .range(offset, offset + batchSize - 1)
+        .abortSignal(AbortSignal.timeout(8000))
+      if (error) {
+        throw new Error('Recipient lookup failed')
+      }
+
+      const batch: PushRecipient[] = data ?? []
+      recipients += batch.length
+      if (batch.length > 0) {
+        credentials ??= await getFcmCredentials()
+        const fcmCredentials = credentials
+        const results = await Promise.all(batch.map(recipient => sendPush(fcmCredentials, recipient.push_token, message)))
+        sent += results.filter(Boolean).length
+        failed = recipients - sent
+      }
+
+      if (batch.length < batchSize) {
+        return Response.json({ kind, recipients, sent, failed })
+      }
     }
-    return Response.json({ claimed: deliveries.length, sent, failed, status_write_failures })
   } catch {
-    return Response.json({ error: 'Dispatch unavailable' }, { status: 502 })
+    return Response.json({ error: 'Dispatch unavailable', kind, recipients, sent, failed }, { status: 502 })
   }
 })
