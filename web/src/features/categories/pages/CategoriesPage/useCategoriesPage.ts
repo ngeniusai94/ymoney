@@ -21,6 +21,7 @@ export function useCategoriesPage() {
   const [editing_category, set_editing_category] = useState<ManagedCategory | null>(null)
   const [editing_group, set_editing_group] = useState<CategoryGroup | null>(null)
   const [new_name, set_new_name] = useState('')
+  const [new_icon, set_new_icon] = useState('')
   const [new_group_id, set_new_group_id] = useState<string | null>(null)
   const [new_group_name, set_new_group_name] = useState('')
   const [form_error, set_form_error] = useState('')
@@ -86,6 +87,7 @@ export function useCategoriesPage() {
     set_editing_group(null)
     set_editing_category(null)
     set_new_name('')
+    set_new_icon('')
     set_new_group_id(null)
     set_form_error('')
     set_sheet_state('category-editing')
@@ -119,6 +121,7 @@ export function useCategoriesPage() {
     set_editing_group(null)
     set_editing_category(category)
     set_new_name(category.category_name)
+    set_new_icon(category.icon_key ?? '')
     set_new_group_id(category.category_group_id)
     set_form_error('')
     if (category.parent_category_id === null) {
@@ -212,8 +215,7 @@ export function useCategoriesPage() {
         .filter((category) => category.parent_category_id === parent_id)
         .map((category) => category.sort_order)) + 1
       if (editing_category) {
-        // 관리 UI에서 아이콘을 편집하지 않으므로 기존 값을 보존합니다.
-        const input: Parameters<typeof update_category>[0] = { ledger_id, category: editing_category, category_name: new_name.trim(), icon_key: editing_category.icon_key, category_group_id: new_group_id }
+        const input: Parameters<typeof update_category>[0] = { ledger_id, category: editing_category, category_name: new_name.trim(), icon_key: new_icon.trim() || null, category_group_id: new_group_id }
         await update_category(input)
       } else if (parent_id) {
         await create_child_category({ ledger_id, parent_category_id: parent_id, category_name: new_name.trim(), sort_order: next_order })
@@ -221,7 +223,7 @@ export function useCategoriesPage() {
         await create_parent_category({
           ledger_id,
           category_name: new_name.trim(),
-          icon_key: null,
+          icon_key: new_icon.trim() || null,
           category_group_id: new_group_id,
           sort_order: next_order,
         })
@@ -317,6 +319,7 @@ export function useCategoriesPage() {
     new_group_id,
     new_group_name,
     new_name,
+    new_icon,
     open_add_sheet,
     open_add_group_sheet,
     open_add_child_sheet,
@@ -328,6 +331,7 @@ export function useCategoriesPage() {
     selected_ledger,
     set_new_group_name,
     set_new_name,
+    set_new_icon,
     sheet_state,
     sheet_phase: sheet.phase,
     sheet_title,

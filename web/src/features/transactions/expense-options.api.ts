@@ -24,14 +24,7 @@ type PaymentRow = Omit<ExpensePaymentMethod, 'payment_method_id'> & {
   is_active: boolean
 }
 // 초기 카테고리는 모두 독립 상위 항목이며 그룹을 강제로 만들지 않습니다.
-const default_categories = [
-  { name: '식비', icon: '🍚' },
-  { name: '카페', icon: '☕' },
-  { name: '교통', icon: '🚌' },
-  { name: '문화', icon: '🎬' },
-  { name: '의료', icon: '💊' },
-  { name: '기타', icon: '📦' },
-]
+const default_categories = ['식비', '카페', '교통', '문화', '의료', '기타']
 // 같은 클라이언트의 중복 요청은 하나로 합칩니다. 기존 항목은 변경/삭제하지 않습니다.
 const pending_defaults = new Map<string, Promise<void>>()
 
@@ -58,13 +51,13 @@ async function prepare_default_expense_options(ledger_id: string) {
 
   if (!category_result.data?.length) {
     const { error: insert_category_error } = await supabase.from('tb_mon_category').insert(
-      default_categories.map((category, index) => ({
+      default_categories.map((name, index) => ({
         ledger_id,
         category_group_id: null,
         parent_category_id: null,
         trans_type: 'EXPENSE',
-        category_name: category.name,
-        icon_key: category.icon,
+        category_name: name,
+        icon_key: null,
         sort_order: index,
       })),
     )
