@@ -2,14 +2,17 @@ import { type ReactNode, useEffect, useRef } from 'react'
 import { sync_notification_device } from '../features/settings/notification-push'
 import { supportsNativePush } from '../native/bridge'
 import { useQuery } from '@tanstack/react-query'
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { loadCurrentProfile } from '../features/auth/auth.api'
 import { useAuth } from '../features/auth/AuthProvider'
+import { useTabSwipe } from './useTabSwipe'
 
 /** 로그인 프로필을 확인한 뒤 앱 본문과 아이콘 탭바를 제공합니다. */
 function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
   const { session, is_loading } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
+  const tab_swipe = useTabSwipe(location.pathname, navigate)
   const profile_query = useQuery({
     queryKey: ['app-profile', session?.user.id ?? 'signed-out'],
     queryFn: async () => {
@@ -69,7 +72,7 @@ function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
 
   return (
     <div className="app-page">
-      <main className="app-content"><Outlet /></main>
+      <main className="app-content" {...tab_swipe}><Outlet /></main>
       {tab_bar}
     </div>
   )

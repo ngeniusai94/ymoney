@@ -7,13 +7,13 @@ const week_days = ['일', '월', '화', '수', '목', '금', '토']
 /** 월 이동·날짜 선택을 담당하며 제스처는 이 영역에만 연결합니다. */
 export default function CalendarMonth({ page }: { page: CalendarViewModel }) {
   const swipe = useCalendarSwipe(page.change_month)
-  return <section className="calendar-month-region" aria-label="월 달력">
+  return <section className="calendar-month-region" aria-label="월 달력" data-month-swipe {...swipe.handlers}>
     <div className="calendar-month-switcher">
       <button type="button" onClick={(event) => swipe.navigate_month(-1, event.currentTarget.parentElement?.clientWidth ?? 410)} aria-label="지난 달">‹</button>
       <strong>{page.month_label}</strong>
       <button type="button" onClick={(event) => swipe.navigate_month(1, event.currentTarget.parentElement?.clientWidth ?? 410)} aria-label="다음 달">›</button>
     </div>
-    <div className="calendar-swipe-viewport" {...swipe.handlers}>
+    <div className="calendar-swipe-viewport">
     <div className={`calendar-grid is-${swipe.phase}`} style={swipe.grid_style} role="grid" aria-label={page.month_label}>
       <div className="calendar-weekdays" role="row">
         {week_days.map((day) => <span role="columnheader" key={day}>{day}</span>)}
