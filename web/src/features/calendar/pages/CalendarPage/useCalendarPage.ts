@@ -100,9 +100,10 @@ export function useCalendarPage() {
   })
   // 기존 필터 결과 안에서만 가계부별로 나눠 월·일 합계와 같은 범위를 유지합니다.
   const daily_ledger_sections = [...(ledger_query.data?.ledgers ?? [])]
-    .sort((a, b) => Number(a.ledger_type === 'GROUP') - Number(b.ledger_type === 'GROUP'))
+    .sort((a, b) => Number(b.ledger_type === 'GROUP') - Number(a.ledger_type === 'GROUP'))
     .map(ledger => ({
       id: ledger.ledger_id,
+      type: ledger.ledger_type,
       name: get_ledger_display_name(ledger, ledger_query.data?.profile.nickname ?? null),
       expenses: selected_expenses.filter(expense => String(expense.ledger_id) === ledger.ledger_id),
     }))
