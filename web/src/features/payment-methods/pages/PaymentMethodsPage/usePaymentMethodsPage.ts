@@ -21,7 +21,6 @@ export function usePaymentMethodsPage() {
   const [method_name, set_method_name] = useState('')
   const [group_card_mode, set_group_card_mode] = useState<'choice' | 'personal' | 'separate'>('choice')
   const [selected_personal_card_id, set_selected_personal_card_id] = useState<string | null>(null)
-  const [group_card_name, set_group_card_name] = useState('')
   const [method_type, set_method_type] = useState<PaymentMethodType | ''>('')
   // 직접 고른 선택만 보관합니다. 추천은 새 카드에서 이름으로 계산합니다.
   const [chosen_issuer_code, set_chosen_issuer_code] = useState<PaymentIssuerCode | null>(null)
@@ -101,7 +100,6 @@ export function usePaymentMethodsPage() {
     set_method_type('')
     set_group_card_mode('choice')
     set_selected_personal_card_id(null)
-    set_group_card_name('')
     set_chosen_issuer_code(null)
     set_form_error('')
     set_sheet_state('create')
@@ -129,23 +127,22 @@ export function usePaymentMethodsPage() {
   function change_group_card_mode(mode: 'choice' | 'personal' | 'separate') {
     set_group_card_mode(mode)
     set_selected_personal_card_id(null)
-    set_group_card_name('')
     set_form_error('')
   }
 
   function choose_personal_card(card: OwnCardForGroup) {
     if (sheet_state !== 'create' || card.already_linked) return
     set_selected_personal_card_id(card.payment_method_id)
-    set_group_card_name(card.method_name)
     set_form_error('')
   }
 
   /** 입력/달력에서 오래된 결제수단 이름·활성 상태를 다시 조회하게 합니다. */
   async function refresh_methods() {
     await Promise.all([
-      query_client.invalidateQueries({ queryKey: ['payment-management', 'methods', session?.user.id, ledger_id] }),
+      query_client.invalidateQueries({ queryKey: ['payment-management', 'methods', session?.user.id] }),
       query_client.invalidateQueries({ queryKey: ['payment-management', 'own-cards-for-group', session?.user.id] }),
-      query_client.invalidateQueries({ queryKey: ['expense-entry', 'options', session?.user.id, ledger_id] }),
+      query_client.invalidateQueries({ queryKey: ['expense-entry', 'options', session?.user.id] }),
+      query_client.invalidateQueries({ queryKey: ['calendar', 'filter-options', session?.user.id] }),
       query_client.invalidateQueries({ queryKey: ['calendar', 'monthly-expenses', session?.user.id] }),
     ])
   }
@@ -223,15 +220,10 @@ export function usePaymentMethodsPage() {
 
   async function save_linked_card() {
     if (!ledger_id || sheet_state !== 'create' || !selected_personal_card) return
-    const name = group_card_name.trim()
-    if (!name || name.length > 30 || name === get_fallback_payment_name('CARD')) {
-      set_form_error('공유 가계부에 표시할 카드 이름을 확인해주세요.')
-      return
-    }
     set_sheet_state('saving')
     set_form_error('')
     try {
-      await link_own_card_to_group(ledger_id, selected_personal_card.payment_method_id, name)
+      await link_own_card_to_group(ledger_id, selected_personal_card.payment_method_id, selected_personal_card.method_name)
       await refresh_methods()
       sheet.request_close()
     } catch (error) {
@@ -271,7 +263,6 @@ export function usePaymentMethodsPage() {
       await delete_payment_method(ledger_id, editing_method.payment_method_id)
       await Promise.all([
         refresh_methods(),
-        query_client.invalidateQueries({ queryKey: ['calendar', 'filter-options', session?.user.id] }),
         query_client.invalidateQueries({ queryKey: ['expense-entry', 'record', session?.user.id] }),
       ])
       sheet.request_close()
@@ -287,7 +278,7 @@ export function usePaymentMethodsPage() {
   }
 
   return {
-    is_group_card_add, group_card_mode, change_group_card_mode, group_card_name, set_group_card_name,
+    is_group_card_add, group_card_mode, change_group_card_mode,
     own_cards_query, selected_personal_card, choose_personal_card,
     data_state, ledgers, ledger_id, nickname: ledger_query.data?.profile.nickname ?? null, methods, sheet_state, sheet_phase: sheet.phase, sheet_title, save_label, editing_method, method_name, method_type, selected_issuer_code, ordered_card_icons, set_chosen_issuer_code, form_error, set_method_name, choose_method_type, choose_ledger, open_add_sheet, open_edit_sheet, close_sheet, save_method, remove_method, is_fallback_method, retry, is_reordering, reorder_toast, reorder_methods }
 }

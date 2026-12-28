@@ -119,10 +119,6 @@ function PaymentMethodsPage() {
       <div className="payments-handle" aria-hidden="true" />
       <header><h2 id="payments-sheet-title">{page.sheet_title}</h2><button type="button" aria-label="닫기" disabled={page.sheet_state === 'saving'} onClick={page.close_sheet}>×</button></header>
       <fieldset disabled={page.sheet_state === 'saving' || page.is_fallback_method}>
-        {!choosing_group_path && !choosing_personal_card && <>
-          <label htmlFor="payment-method-name">이름</label>
-          <input id="payment-method-name" value={page.method_name} onChange={(event) => page.set_method_name(event.target.value)} maxLength={30} placeholder="새 결제수단" autoFocus={!page.is_group_card_add} />
-        </>}
         <div id="payment-type-label" className="payments-field-label">결제수단 종류 · 필수</div>
         <div className="payments-type-options" role="group" aria-labelledby="payment-type-label">
           {method_types.map((type) => {
@@ -150,11 +146,6 @@ function PaymentMethodsPage() {
           <div className="payments-field-label">개인 가계부 카드</div>
           {personal_cards}
           <p className="payments-private-card-note">내 카드 목록은 본인에게만 보입니다.</p>
-          {page.selected_personal_card && <>
-            <label htmlFor="group-card-name">공유 가계부에 표시할 이름</label>
-            <input id="group-card-name" value={page.group_card_name}
-              onChange={event => page.set_group_card_name(event.target.value)} maxLength={30} />
-          </>}
         </>}
         {page.method_type === 'CARD' && !choosing_group_path && !choosing_personal_card && (
           <div className="payments-icon-field">
@@ -171,12 +162,16 @@ function PaymentMethodsPage() {
             </div>
           </div>
         )}
+        {page.method_type && !choosing_group_path && !choosing_personal_card && <>
+          <label htmlFor="payment-method-name">이름</label>
+          <input id="payment-method-name" value={page.method_name} onChange={(event) => page.set_method_name(event.target.value)} maxLength={30} placeholder="새 결제수단" />
+        </>}
       </fieldset>
       {error_message}
       {page.is_fallback_method
         ? <p className="payments-state">삭제된 결제수단에 연결된 지출을 보관하는 기본 항목입니다.</p>
         : !choosing_group_path && <button type="submit" className="payments-save"
-            disabled={page.sheet_state === 'saving' || (choosing_personal_card && !page.selected_personal_card)}>
+            disabled={page.sheet_state === 'saving' || !page.method_type || (choosing_personal_card && !page.selected_personal_card)}>
             {page.save_label}
           </button>}
       {delete_button}

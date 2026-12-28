@@ -85,6 +85,12 @@ export async function update_payment_method(input: {
     .update(changes)
     .eq('ledger_id', input.ledger_id).eq('payment_method_id', input.payment_method_id)
     .eq('is_active', input.expected_is_active).select('payment_method_id').maybeSingle()
+  if (error?.message === 'linked_card_name_inherited') {
+    throw new Error('연결된 카드의 이름은 개인 가계부에서 수정해주세요.')
+  }
+  if (error?.code === '23505') {
+    throw new Error('이름이 같은 결제수단이 있습니다. 다른 이름을 입력해주세요.')
+  }
   if (error) throw new Error('결제수단을 수정하지 못했습니다. 다시 시도해주세요.')
   if (!data) throw new Error('수정할 결제수단이 없습니다. 목록을 새로고침해주세요.')
 }
@@ -127,7 +133,7 @@ export async function link_own_card_to_group(group_ledger_id: string, card_id: s
     p_personal_payment_method_id: card_id,
     p_group_method_name: group_name,
   })
-  if (error?.code === '23505') throw new Error('공유 가계부에 같은 이름의 카드가 있습니다. 다른 이름을 입력해주세요.')
+  if (error?.code === '23505') throw new Error('공유 가계부에 같은 이름의 카드가 있습니다.')
   if (error?.code === '42501') throw new Error('공유 가계부 또는 개인 카드의 접근 권한을 다시 확인해주세요.')
   if (error?.code === '22023') throw new Error('공유 가계부 카드 이름을 확인해주세요.')
   if (error) throw new Error('카드를 연결하지 못했습니다. 다시 시도해주세요.')
