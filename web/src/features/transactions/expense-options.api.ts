@@ -84,7 +84,8 @@ export async function get_expense_options(ledger_id: string): Promise<{
     get_category_management_data(ledger_id),
     supabase.from('tb_mon_payment_method')
       .select('payment_method_id, method_type, method_name, icon_key, sort_order, is_active')
-      .eq('ledger_id', ledger_id).eq('is_active', true).order('sort_order'),
+      .eq('ledger_id', ledger_id).eq('is_active', true)
+      .order('method_type').order('sort_order').order('payment_method_id'),
   ])
 
   if (payment_result.error) {
