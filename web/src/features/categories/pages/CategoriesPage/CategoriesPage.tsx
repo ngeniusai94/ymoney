@@ -157,9 +157,7 @@ function CategoriesPage() {
             ) : (
               <>
                 <label className="categories-sheet-label" htmlFor="new-category-name">이름</label>
-                <input id="new-category-name" readOnly={page.is_other_category} className="categories-sheet-input" value={page.new_name} onChange={(event) => page.set_new_name(event.target.value)} maxLength={30} placeholder="새 카테고리" autoFocus />
-                <label className="categories-sheet-label" htmlFor="new-category-icon">아이콘 · 선택사항</label>
-                <input id="new-category-icon" className="categories-sheet-input" value={page.new_icon} onChange={(event) => page.set_new_icon(event.target.value)} maxLength={32} placeholder="예: 🍽️" disabled={page.sheet_state.endsWith('saving')} />
+                <input id="new-category-name" readOnly={page.is_other_category} className="categories-sheet-input" value={page.new_name} onChange={(event) => page.set_new_name(event.target.value)} maxLength={30} placeholder="예: 🍽️ 식비" autoFocus />
                 <div className="categories-sheet-label">카테고리 그룹 · 선택사항</div>
                 <div className="categories-sheet-groups" role="group" aria-label="카테고리 그룹 선택">
                   {(page.category_query.data?.groups ?? []).filter((group) => group.is_active).map((group) => (
