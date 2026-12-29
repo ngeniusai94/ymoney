@@ -88,10 +88,10 @@ export function useTabSwipe(path: string, navigate: (path: string) => void) {
     }
   }, [path, animate_to, move_to])
 
-  function cancel_gesture() {
+  const cancel_gesture = useCallback(() => {
     start.current = null
     if (offset.current && !animation.current) animate_to(0, 180)
-  }
+  }, [animate_to])
 
   function onTouchStartCapture(event: TouchEvent<HTMLElement>) {
     if (animation.current || pending_tab.current) return
@@ -118,7 +118,7 @@ export function useTabSwipe(path: string, navigate: (path: string) => void) {
     }
   }
 
-  function onTouchMoveCapture(event: TouchEvent<HTMLElement>) {
+  const on_touch_move = useCallback((event: globalThis.TouchEvent) => {
     const gesture = start.current
     if (!gesture) return
     const touch = event.touches[0]
@@ -130,7 +130,7 @@ export function useTabSwipe(path: string, navigate: (path: string) => void) {
     const dx = touch.clientX - gesture.x
     const dy = touch.clientY - gesture.y
     if (!gesture.horizontal) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return
       if (Math.abs(dx) < Math.abs(dy) * 1.5) {
         cancel_gesture()
         return
@@ -139,11 +139,30 @@ export function useTabSwipe(path: string, navigate: (path: string) => void) {
       suppress_click.current = true
     }
 
+    // Once the browser owns a vertical scroll, do not animate a tab alongside it.
+    if (!event.cancelable) {
+      cancel_gesture()
+      return
+    }
+    event.preventDefault()
+
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const next = tab_paths[tab_index + (dx < 0 ? 1 : -1)]
     const drag = Math.max(-gesture.width, Math.min(gesture.width, dx))
     move_to(next ? drag : drag * 0.18)
-  }
+  }, [cancel_gesture, move_to, tab_index])
+
+  const attach_content = useCallback((element: HTMLElement | null) => {
+    content.current = element
+    if (!element) return
+
+    // React's delegated touchmove listener is passive.
+    element.addEventListener('touchmove', on_touch_move, { passive: false })
+    return () => {
+      element.removeEventListener('touchmove', on_touch_move)
+      content.current = null
+    }
+  }, [on_touch_move])
 
   function onTouchEndCapture(event: TouchEvent<HTMLElement>) {
     const gesture = start.current
@@ -190,7 +209,7 @@ export function useTabSwipe(path: string, navigate: (path: string) => void) {
   }
 
   return {
-    ref: content, onClickCapture, onTouchStartCapture, onTouchMoveCapture, onTouchEndCapture,
+    ref: attach_content, onClickCapture, onTouchStartCapture, onTouchEndCapture,
     onTouchCancelCapture: cancel_gesture,
   }
 }
