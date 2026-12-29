@@ -254,6 +254,7 @@ button { font: inherit; }
 }
 
 .app-content {
+  position: relative;
   min-height: 100dvh;
   padding: calc(8px + env(safe-area-inset-top, 0px)) 10px calc(92px + var(--app-tab-bottom));
 }
