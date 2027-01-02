@@ -1,0 +1,12 @@
+.notification-permission-dialog { position: fixed; inset: 0; box-sizing: border-box; width: min(322px, calc(100% - 40px)); max-width: none; margin: auto; padding: 24px 18px 18px; border: 1px solid var(--app-line); border-radius: 22px; background: #fffdfa; color: var(--app-text); text-align: center; box-shadow: 0 18px 48px var(--app-shadow); }
+.notification-permission-dialog::backdrop { background: var(--app-backdrop); }
+.notification-permission-bell { display: grid; width: 66px; height: 66px; margin: 0 auto 14px; place-items: center; border-radius: 21px; background: var(--app-accent); }
+.notification-permission-bell span { position: relative; width: 24px; height: 24px; margin-top: -4px; border-radius: 12px 12px 5px 5px; background: var(--app-primary); }
+.notification-permission-bell span::before, .notification-permission-bell span::after { position: absolute; background: var(--app-primary); content: ''; }
+.notification-permission-bell span::before { inset: auto -3px 0; height: 5px; border-radius: 4px; }
+.notification-permission-bell span::after { inset: auto 8px -6px; height: 4px; border-radius: 0 0 5px 5px; }
+.notification-permission-dialog h2 { margin: 0 0 8px; font-size: 20px; letter-spacing: -.04em; }
+.notification-permission-dialog p { margin: 0 0 20px; font-size: 13px; line-height: 1.65; }
+.notification-permission-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.notification-permission-actions button { min-height: 44px; border: 1px solid var(--app-line); border-radius: 10px; background: var(--app-soft); color: var(--app-text); font-weight: 700; }
+.notification-permission-actions button:last-child { border-color: var(--app-primary); background: var(--app-primary); color: #fff; }

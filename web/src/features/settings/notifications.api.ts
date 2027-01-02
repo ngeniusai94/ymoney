@@ -71,13 +71,25 @@ export async function save_notification_setting(user_srno: string, kind: Notific
   if (error) throw new Error('알림 설정을 저장하지 못했어요. 다시 시도해주세요.')
 }
 
-/** 기존 계정의 가계부톡톡 기기 행을 갱신하고, 없을 때만 등록합니다. */
+export async function load_notification_device(user_srno: string) {
+  const { data, error } = await get_supabase_client().from('tb_user_device')
+    .select('device_srno, push_token, push_cd, platform, use_yn')
+    .eq('user_srno', user_srno).eq('app_cd', 'ymoney')
+    .order('updated_at', { ascending: false }).order('device_srno', { ascending: false })
+    .limit(1).maybeSingle()
+  if (error) throw new Error('알림 기기 설정을 확인하지 못했어요.')
+  return data
+}
+
+/** 토큰과 기기 상태가 같으면 수정 시각도 유지합니다. */
 export async function save_notification_device(user_srno: string, token: string): Promise<void> {
   const supabase = get_supabase_client()
   const devices = supabase.from('tb_user_device')
-  const { data: existing, error: lookup_error } = await devices.select('device_srno')
-    .eq('user_srno', user_srno).eq('app_cd', 'ymoney').maybeSingle()
-  if (lookup_error) throw new Error('알림 기기 설정을 확인하지 못했어요.')
+  const existing = await load_notification_device(user_srno)
+  if (existing?.push_token === token && existing.push_cd === 'fcm'
+    && existing.platform === 'ios' && existing.use_yn === 'Y') {
+    return
+  }
 
   const values = { push_token: token, push_cd: 'fcm', platform: 'ios', use_yn: 'Y', updated_at: new Date().toISOString() }
   if (existing) {
@@ -97,7 +109,7 @@ export async function save_notification_device(user_srno: string, token: string)
 export async function clear_notification_device(user_srno: string, mode: 'disable' | 'unlink'): Promise<void> {
   const devices = get_supabase_client().from('tb_user_device')
   const change = mode === 'unlink' ? devices.delete()
-    : devices.update({ use_yn: 'N', updated_at: new Date().toISOString() })
+    : devices.update({ use_yn: 'N', updated_at: new Date().toISOString() }).neq('use_yn', 'N')
   const { error } = await change.eq('user_srno', user_srno).eq('app_cd', 'ymoney')
   if (error) throw new Error('알림 기기 연결을 정리하지 못했어요. 다시 시도해주세요.')
 }

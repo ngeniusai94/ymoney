@@ -1,7 +1,8 @@
 import { PushPermissionDeniedError, sendMessageToAppAndWaitForResult, supportsNativePush } from '../../native/bridge'
 import { get_supabase_client } from '../../lib/supabase'
 import { loadCurrentProfile } from '../auth/auth.api'
-import { clear_notification_device, save_notification_device } from './notifications.api'
+import { clear_notification_device, load_notification_device, load_notification_settings, save_notification_device, save_notification_setting } from './notifications.api'
+import type { NotificationKind } from './notifications.api'
 
 // 같은 웹뷰에서 로그인 동기화, 토글, 로그아웃이 기기 행을 동시에 변경하지 않도록 합니다.
 let device_queue: Promise<unknown> = Promise.resolve()
@@ -25,39 +26,58 @@ async function request_push_token(type: 'PUSH_REGISTER' | 'PUSH_SYNC_TOKEN'): Pr
   return result.token
 }
 
-// 호출하는 쪽에서 기기 쓰기 순서를 보호합니다.
-export async function register_notification_device(user_uuid: string, user_srno: string): Promise<void> {
-  if (!supportsNativePush()) return
-  try {
+/** 로그인·알림 관리 진입·토글 ON이 같은 기기 확인 흐름을 사용합니다. */
+export async function prepare_notification_device(
+  user_uuid: string,
+  user_srno: string,
+  confirm_permission: () => Promise<boolean>,
+  enable_kind?: NotificationKind,
+): Promise<boolean> {
+  if (!supportsNativePush()) {
+    if (enable_kind) throw new Error('알림은 지원되는 iPhone 앱에서 켤 수 있어요.')
+    return false
+  }
+
+  const action = await with_notification_device(async () => {
+    await require_notification_session(user_uuid)
+    const enabled = Object.values(await load_notification_settings(user_srno)).some(Boolean)
+    if (!enabled) {
+      return enable_kind ? 'confirm' : 'skip'
+    }
+
+    const device = await load_notification_device(user_srno)
+    if (device?.use_yn !== 'Y' || !device.push_token?.trim() || device.push_cd !== 'fcm') {
+      return 'confirm'
+    }
+
+    try {
+      const token = await request_push_token('PUSH_SYNC_TOKEN')
+      await require_notification_session(user_uuid)
+      await save_notification_device(user_srno, token)
+      if (enable_kind) await save_notification_setting(user_srno, enable_kind, true)
+      return 'ready'
+    } catch (error) {
+      if (!(error instanceof PushPermissionDeniedError)) throw error
+      await require_notification_session(user_uuid)
+      await clear_notification_device(user_srno, 'disable')
+      return 'confirm'
+    }
+  })
+
+  if (action !== 'confirm') return action === 'ready'
+  // 팝업 응답을 기다리는 동안 기기 요청 큐를 잠그지 않습니다.
+  if (!await confirm_permission()) return false
+
+  return with_notification_device(async () => {
+    await require_notification_session(user_uuid)
+    if (!enable_kind && !Object.values(await load_notification_settings(user_srno)).some(Boolean)) {
+      return false
+    }
     const token = await request_push_token('PUSH_REGISTER')
     await require_notification_session(user_uuid)
     await save_notification_device(user_srno, token)
-  } catch (error) {
-    if (error instanceof PushPermissionDeniedError) {
-      await require_notification_session(user_uuid)
-      await clear_notification_device(user_srno, 'disable')
-    }
-    throw error
-  }
-}
-
-export async function sync_notification_device(user_uuid: string, user_srno: string): Promise<void> {
-  if (!supportsNativePush()) return
-  await with_notification_device(async () => {
-    await require_notification_session(user_uuid)
-    let token: string
-    try {
-      // 예약 설정을 조회하기 전에 앱에 요청하며 OS 권한 팝업은 열지 않습니다.
-      token = await request_push_token('PUSH_SYNC_TOKEN')
-    } catch (error) {
-      if (!(error instanceof PushPermissionDeniedError)) return
-      await require_notification_session(user_uuid)
-      await clear_notification_device(user_srno, 'disable')
-      return
-    }
-    await require_notification_session(user_uuid)
-    const { error } = await get_supabase_client().rpc('fn_ymoney_sync_notification_device', { p_token: token })
-    if (error) throw new Error('알림 기기를 동기화하지 못했어요.')
+    if (enable_kind) await save_notification_setting(user_srno, enable_kind, true)
+    return true
   })
 }
 

@@ -1,15 +1,17 @@
 import { useRef, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../../auth/AuthProvider'
 import { loadCurrentProfile } from '../../../auth/auth.api'
 import { supportsNativePush } from '../../../../native/bridge'
-import { register_notification_device, require_notification_session, with_notification_device } from '../../notification-push'
+import { require_notification_session, with_notification_device } from '../../notification-push'
 import { clear_notification_device, load_notification_settings, save_notification_setting, type NotificationKind, type NotificationSettings } from '../../notifications.api'
 
 /** 레이아웃의 회원 캐시를 재사용하고, 계정별로 알림 조회 결과를 분리합니다. */
 export function useSettingsNotificationsPage() {
   const { session } = useAuth()
   const query_client = useQueryClient()
+  const check_notifications = useOutletContext<(kind: NotificationKind) => Promise<boolean>>()
   const saving = useRef(false)
   const [save_state, set_save_state] = useState<'idle' | 'saving'>('idle')
   const [save_message, set_save_message] = useState('')
@@ -46,7 +48,7 @@ export function useSettingsNotificationsPage() {
     state = 'ready'
     message = supportsNativePush()
       ? '알림을 켜면 앱의 알림 권한을 확인하고 이 기기를 등록합니다.'
-      : '브라우저에서는 알림 설정을 관리할 수 있어요. 알림을 받을 기기의 등록은 iPhone 앱에서 할 수 있어요.'
+      : '알림을 켜려면 가계부톡톡 iPhone 앱을 이용해주세요.'
   }
 
   async function toggle(kind: NotificationKind) {
@@ -59,14 +61,20 @@ export function useSettingsNotificationsPage() {
     const enabled = !settings_query.data[kind]
     try {
       await query_client.cancelQueries({ queryKey: query_key })
-      await with_notification_device(async () => {
-        await require_notification_session(session.user.id)
-        if (enabled) await register_notification_device(session.user.id, profile.user_srno)
-        await save_notification_setting(profile.user_srno, kind, enabled)
-        if (!enabled && !Object.values(await load_notification_settings(profile.user_srno)).some(Boolean)) {
-          await clear_notification_device(profile.user_srno, 'unlink')
+      if (enabled) {
+        if (!await check_notifications(kind)) {
+          set_save_message('')
+          return
         }
-      })
+      } else {
+        await with_notification_device(async () => {
+          await require_notification_session(session.user.id)
+          await save_notification_setting(profile.user_srno, kind, false)
+          if (!Object.values(await load_notification_settings(profile.user_srno)).some(Boolean)) {
+            await clear_notification_device(profile.user_srno, 'unlink')
+          }
+        })
+      }
       query_client.setQueryData<NotificationSettings>(query_key, previous => {
         if (!previous) return previous
         return { ...previous, [kind]: enabled }

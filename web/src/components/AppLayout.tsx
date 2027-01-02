@@ -1,6 +1,8 @@
-import { type ReactNode, useEffect, useRef } from 'react'
-import { sync_notification_device } from '../features/settings/notification-push'
-import { supportsNativePush } from '../native/bridge'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { prepare_notification_device } from '../features/settings/notification-push'
+import type { NotificationKind } from '../features/settings/notifications.api'
+import NotificationPermissionDialog from '../features/settings/NotificationPermissionDialog'
+import { PushPermissionDeniedError } from '../native/bridge'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { loadCurrentProfile } from '../features/auth/auth.api'
@@ -23,16 +25,57 @@ function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
     enabled: mode === 'live' && Boolean(session),
   })
 
-  const synced_user = useRef<string | null>(null)
   const user_uuid = session?.user.is_anonymous ? undefined : session?.user.id
   const user_srno = profile_query.data?.user_srno
+  const checked_user = useRef<string | undefined>(undefined)
+  const background_check = useRef<Promise<boolean> | null>(null)
+  const permission_request = useRef<{ result: Promise<boolean>; resolve: (allow: boolean) => void } | null>(null)
+  const [permission_user, set_permission_user] = useState<string>()
+
+  useEffect(() => () => {
+    permission_request.current?.resolve(false)
+    permission_request.current = null
+    checked_user.current = undefined
+    background_check.current = null
+  }, [user_uuid])
+
+  const confirm_permission = useCallback(() => {
+    if (permission_request.current) return permission_request.current.result
+    let resolve_decision: (allow: boolean) => void = () => undefined
+    const promise = new Promise<boolean>(resolve => { resolve_decision = resolve })
+    permission_request.current = { result: promise, resolve: resolve_decision }
+    set_permission_user(user_uuid)
+    return promise
+  }, [user_uuid])
+
+  function decide_permission(allow: boolean) {
+    permission_request.current?.resolve(allow)
+    permission_request.current = null
+    set_permission_user(undefined)
+  }
+
+  const check_notifications = useCallback((kind?: NotificationKind) => {
+    if (mode !== 'live' || !user_uuid || !user_srno) return Promise.resolve(false)
+    return prepare_notification_device(user_uuid, user_srno, confirm_permission, kind)
+  }, [mode, user_uuid, user_srno, confirm_permission])
+
+  const is_notification_page = location.pathname === '/app/settings/notifications'
   useEffect(() => {
-    if (mode !== 'live' || is_loading || !user_uuid || !user_srno || !supportsNativePush()
-      || synced_user.current === user_uuid) return
-    synced_user.current = user_uuid
-    // 로그인 콜백 이동이 끝난 뒤 시작해야 앱의 현재 URL 검사와 응답이 일치합니다.
-    void sync_notification_device(user_uuid, user_srno).catch(() => undefined)
-  }, [mode, is_loading, user_uuid, user_srno])
+    if (is_loading || !user_uuid || !user_srno) return
+    if (checked_user.current === user_uuid && !is_notification_page) return
+    checked_user.current = user_uuid
+    if (background_check.current) return
+
+    const check = check_notifications()
+    background_check.current = check
+    void check.catch(error => {
+      if (background_check.current === check && error instanceof PushPermissionDeniedError) {
+        window.alert(error.message)
+      }
+    }).finally(() => {
+      if (background_check.current === check) background_check.current = null
+    })
+  }, [is_loading, user_uuid, user_srno, is_notification_page, check_notifications])
 
   if (mode === 'live' && (is_loading || (session && profile_query.isPending))) {
     return <main className="app-page app-message">로그인 상태를 확인하고 있어요.</main>
@@ -72,8 +115,10 @@ function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
 
   return (
     <div className="app-page">
-      <main className="app-content" {...tab_swipe}><Outlet /></main>
+      <main className="app-content" {...tab_swipe}><Outlet context={check_notifications} /></main>
       {tab_bar}
+      {permission_user && permission_user === user_uuid &&
+        <NotificationPermissionDialog on_decision={decide_permission} />}
     </div>
   )
 }
