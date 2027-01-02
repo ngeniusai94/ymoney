@@ -4,6 +4,11 @@ import { timingSafeEqual } from 'node:crypto'
 
 type PushMessage = { title: string; body: string }
 type PushRecipient = { user_srno: string; push_token: string }
+type PushResult = 'sent' | 'unregistered' | 'failed'
+
+type FcmError = {
+  error?: { details?: Array<{ '@type'?: string; errorCode?: string }> }
+}
 
 const batchSize = 10
 
@@ -13,10 +18,10 @@ function getPushMessage(kind: unknown): PushMessage | null {
     return { title: '매일 기록 알림', body: '오늘의 지출내역을 기록하세요🔥' }
   }
   if (kind === 'weekly') {
-    return { title: '매주 기록 알림', body: '이번주 지출내역을 확인하세요💵' }
+    return { title: '매주 기록 알림', body: '이번주 지출내역을 확인하세요' }
   }
   if (kind === 'monthly') {
-    return { title: '매월 기록 알림', body: '이번달 지출내역을 정산하세요🧮' }
+    return { title: '매월 기록 알림', body: '지난달 지출내역을 정산하세요' }
   }
   return null
 }
@@ -60,7 +65,7 @@ async function sendPush(
   credentials: Awaited<ReturnType<typeof getFcmCredentials>>,
   token: string,
   message: PushMessage,
-): Promise<boolean> {
+): Promise<PushResult> {
   const { access_token, project_id } = credentials
   try {
     const response = await fetch(`https://fcm.googleapis.com/v1/projects/${project_id}/messages:send`, {
@@ -75,12 +80,25 @@ async function sendPush(
       }),
       signal: AbortSignal.timeout(8000),
     })
-    const accepted = response.ok
+    if (response.status === 404) {
+      const payload: FcmError | null = await response.json()
+      if (Array.isArray(payload?.error?.details) && payload.error.details.some(detail =>
+        detail?.['@type'] === 'type.googleapis.com/google.firebase.fcm.v1.FcmError'
+        && detail.errorCode === 'UNREGISTERED',
+      )) {
+        return 'unregistered'
+      }
+      return 'failed'
+    }
+
     await response.body?.cancel()
-    return accepted
+    if (response.ok) {
+      return 'sent'
+    }
+    return 'failed'
   } catch {
     // FCM 토큰이나 응답 본문을 로그에 남기지 않습니다.
-    return false
+    return 'failed'
   }
 }
 
@@ -103,6 +121,7 @@ Deno.serve(async request => {
   let recipients = 0
   let sent = 0
   let failed = 0
+  let cleanup_failed = 0
 
   try {
     const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
@@ -110,12 +129,15 @@ Deno.serve(async request => {
     })
     let credentials: Awaited<ReturnType<typeof getFcmCredentials>> | undefined
 
-    // 사용자 번호로 정렬해 조회 한도를 넘는 대상도 이어서 처리합니다.
-    for (let offset = 0; ; offset += batchSize) {
-      const { data, error } = await supabase.rpc('fn_ymoney_list_push_recipients', { p_kind: kind })
-        .order('user_srno')
-        .range(offset, offset + batchSize - 1)
-        .abortSignal(AbortSignal.timeout(8000))
+    // Continue after the last user so removing a token cannot shift the next batch.
+    let last_user_srno: string | undefined
+    while (true) {
+      let query = supabase.rpc('fn_ymoney_list_push_recipients', { p_kind: kind })
+        .order('user_srno').limit(batchSize)
+      if (last_user_srno !== undefined) {
+        query = query.gt('user_srno', last_user_srno)
+      }
+      const { data, error } = await query.abortSignal(AbortSignal.timeout(8000))
       if (error) {
         throw new Error('Recipient lookup failed')
       }
@@ -125,14 +147,27 @@ Deno.serve(async request => {
       if (batch.length > 0) {
         credentials ??= await getFcmCredentials()
         const fcmCredentials = credentials
-        const results = await Promise.all(batch.map(recipient => sendPush(fcmCredentials, recipient.push_token, message)))
-        sent += results.filter(Boolean).length
+        const results = await Promise.all(batch.map(async recipient => {
+          const result = await sendPush(fcmCredentials, recipient.push_token, message)
+          if (result === 'unregistered') {
+            const { error: cleanup_error } = await supabase.rpc('fn_ymoney_remove_unregistered_push_token', {
+              p_user_srno: recipient.user_srno,
+              p_token: recipient.push_token,
+            }).abortSignal(AbortSignal.timeout(8000))
+            if (cleanup_error) {
+              cleanup_failed++
+            }
+          }
+          return result
+        }))
+        sent += results.filter(result => result === 'sent').length
         failed = recipients - sent
       }
 
       if (batch.length < batchSize) {
-        return Response.json({ kind, recipients, sent, failed })
+        return Response.json({ kind, recipients, sent, failed, cleanup_failed })
       }
+      last_user_srno = batch[batch.length - 1].user_srno
     }
   } catch {
     return Response.json({ error: 'Dispatch unavailable', kind, recipients, sent, failed }, { status: 502 })
