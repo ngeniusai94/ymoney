@@ -17,7 +17,7 @@ export default function SettingsNotificationsPage() {
     case 'ready':
       content = (
         <>
-          <p className="notifications-notice" id="notifications-connection-notice">{model.message}</p>
+          <p className="notifications-notice" id="notifications-connection-notice" role="status">{model.message}</p>
           <section className="notifications-reminders" aria-labelledby="notifications-reminders-title">
             <header className="notifications-section-heading">
               <h2 id="notifications-reminders-title">기록 알림</h2>

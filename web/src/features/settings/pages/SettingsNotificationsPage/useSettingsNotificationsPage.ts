@@ -3,15 +3,16 @@ import { useOutletContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../../auth/AuthProvider'
 import { loadCurrentProfile } from '../../../auth/auth.api'
-import { supportsNativePush } from '../../../../native/bridge'
+import { PushPermissionDeniedError } from '../../../../native/bridge'
 import { require_notification_session, with_notification_device } from '../../notification-push'
+import type { NotificationDeviceContext } from '../../notification-push'
 import { clear_notification_device, load_notification_settings, save_notification_setting, type NotificationKind, type NotificationSettings } from '../../notifications.api'
 
 /** 레이아웃의 회원 캐시를 재사용하고, 계정별로 알림 조회 결과를 분리합니다. */
 export function useSettingsNotificationsPage() {
   const { session } = useAuth()
   const query_client = useQueryClient()
-  const check_notifications = useOutletContext<(kind: NotificationKind) => Promise<boolean>>()
+  const { check_notifications, device_ready } = useOutletContext<NotificationDeviceContext>()
   const saving = useRef(false)
   const [save_state, set_save_state] = useState<'idle' | 'saving'>('idle')
   const [save_message, set_save_message] = useState('')
@@ -46,9 +47,9 @@ export function useSettingsNotificationsPage() {
     message = settings_query.error.message
   } else if (settings_query.isSuccess) {
     state = 'ready'
-    message = supportsNativePush()
-      ? '알림을 켜면 앱의 알림 권한을 확인하고 이 기기를 등록합니다.'
-      : '알림을 켜려면 가계부톡톡 iPhone 앱을 이용해주세요.'
+    message = device_ready && Object.values(settings_query.data).some(Boolean)
+      ? '이 기기의 알림이 켜져 있어요.'
+      : 'iPhone에서 설정 → 알림 → 가계부톡톡 → 알림 허용을 켜 주세요.'
   }
 
   async function toggle(kind: NotificationKind) {
@@ -81,7 +82,11 @@ export function useSettingsNotificationsPage() {
       })
       set_save_message('알림 설정을 저장했어요.')
     } catch (error) {
-      set_save_message(error instanceof Error ? error.message : '알림 설정을 저장하지 못했어요.')
+      if (error instanceof PushPermissionDeniedError) {
+        set_save_message('')
+      } else {
+        set_save_message(error instanceof Error ? error.message : '알림 설정을 저장하지 못했어요.')
+      }
       // 응답 유실로 실제 저장 여부가 불명확한 경우에도 서버 값을 다시 확인합니다.
       await query_client.invalidateQueries({ queryKey: query_key })
     } finally {

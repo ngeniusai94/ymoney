@@ -1,8 +1,8 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { prepare_notification_device } from '../features/settings/notification-push'
+import type { NotificationDeviceContext } from '../features/settings/notification-push'
 import type { NotificationKind } from '../features/settings/notifications.api'
 import NotificationPermissionDialog from '../features/settings/NotificationPermissionDialog'
-import { PushPermissionDeniedError } from '../native/bridge'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { loadCurrentProfile } from '../features/auth/auth.api'
@@ -31,6 +31,7 @@ function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
   const background_check = useRef<Promise<boolean> | null>(null)
   const permission_request = useRef<{ result: Promise<boolean>; resolve: (allow: boolean) => void } | null>(null)
   const [permission_user, set_permission_user] = useState<string>()
+  const [ready_user, set_ready_user] = useState<string>()
 
   useEffect(() => () => {
     permission_request.current?.resolve(false)
@@ -54,10 +55,22 @@ function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
     set_permission_user(undefined)
   }
 
-  const check_notifications = useCallback((kind?: NotificationKind) => {
-    if (mode !== 'live' || !user_uuid || !user_srno) return Promise.resolve(false)
-    return prepare_notification_device(user_uuid, user_srno, confirm_permission, kind)
+  const check_notifications = useCallback(async (kind?: NotificationKind) => {
+    if (mode !== 'live' || !user_uuid || !user_srno) return false
+    try {
+      const ready = await prepare_notification_device(user_uuid, user_srno, confirm_permission, kind)
+      if (ready) set_ready_user(user_uuid)
+      else set_ready_user(current => current === user_uuid ? undefined : current)
+      return ready
+    } catch (error) {
+      set_ready_user(current => current === user_uuid ? undefined : current)
+      throw error
+    }
   }, [mode, user_uuid, user_srno, confirm_permission])
+  const notification_context: NotificationDeviceContext = {
+    check_notifications,
+    device_ready: Boolean(user_uuid && ready_user === user_uuid),
+  }
 
   const is_notification_page = location.pathname === '/app/settings/notifications'
   useEffect(() => {
@@ -68,11 +81,7 @@ function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
 
     const check = check_notifications()
     background_check.current = check
-    void check.catch(error => {
-      if (background_check.current === check && error instanceof PushPermissionDeniedError) {
-        window.alert(error.message)
-      }
-    }).finally(() => {
+    void check.catch(() => undefined).finally(() => {
       if (background_check.current === check) background_check.current = null
     })
   }, [is_loading, user_uuid, user_srno, is_notification_page, check_notifications])
@@ -115,7 +124,7 @@ function AppLayout({ mode = 'live' }: { mode?: 'live' | 'preview' }) {
 
   return (
     <div className="app-page">
-      <main className="app-content" {...tab_swipe}><Outlet context={check_notifications} /></main>
+      <main className="app-content" {...tab_swipe}><Outlet context={notification_context} /></main>
       {tab_bar}
       {permission_user && permission_user === user_uuid &&
         <NotificationPermissionDialog on_decision={decide_permission} />}

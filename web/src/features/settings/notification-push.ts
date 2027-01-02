@@ -4,6 +4,11 @@ import { loadCurrentProfile } from '../auth/auth.api'
 import { clear_notification_device, load_notification_device, load_notification_settings, save_notification_device, save_notification_setting } from './notifications.api'
 import type { NotificationKind } from './notifications.api'
 
+export type NotificationDeviceContext = {
+  check_notifications: (kind?: NotificationKind) => Promise<boolean>
+  device_ready: boolean
+}
+
 // 같은 웹뷰에서 로그인 동기화, 토글, 로그아웃이 기기 행을 동시에 변경하지 않도록 합니다.
 let device_queue: Promise<unknown> = Promise.resolve()
 export function with_notification_device<T>(task: () => Promise<T>): Promise<T> {
