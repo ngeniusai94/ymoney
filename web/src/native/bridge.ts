@@ -94,7 +94,7 @@ function receiveMessageFromApp(result: ResultMessage): void {
     return
   }
   if ((request.type === 'PUSH_REGISTER' || request.type === 'PUSH_SYNC_TOKEN') && result.error === 'PERMISSION_DENIED') {
-    request.reject(new PushPermissionDeniedError('iPhone 설정에서 가계부 톡톡의 알림을 허용한 뒤 다시 시도해주세요.'))
+    request.reject(new PushPermissionDeniedError('설정 → 알림 → 가계부톡톡 → 알림 허용'))
     return
   }
   request.reject(new Error('앱 요청을 완료하지 못했습니다. 다시 시도해주세요.'))
